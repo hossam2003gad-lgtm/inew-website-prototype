@@ -4,14 +4,34 @@
   --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
   --font-sans: "Figtree", "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-arabic: "IBM Plex Sans Arabic", "Figtree", sans-serif;
+
   --color-paper: #FAF8F4;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F3EFE6;
   --color-ink: #1C2124;
   --color-ink-2: #2C3236;
   --color-ink-3: #4B5358;
   --color-yellow: #FFD357;
+  --color-yellow-hover: #F4C138;
   --color-yellow-soft: #FFF6DC;
   --color-sky-accent: #0369A1;
+  --color-sky-deep: #075985;
   --color-sky-light: #E0F2FE;
+  --color-border: #E4DFD4;
+  --color-border-strong: #C9C2B3;
+
+  --shadow-xs: 0 1px 2px 0 rgb(28 33 36 / 0.05);
+  --shadow-soft: 0 2px 10px -2px rgb(28 33 36 / 0.06), 0 1px 3px 0 rgb(28 33 36 / 0.04);
+  --shadow-card: 0 1px 3px 0 rgb(28 33 36 / 0.04), 0 6px 18px -4px rgb(28 33 36 / 0.06);
+  --shadow-card-hover: 0 12px 30px -6px rgb(28 33 36 / 0.11), 0 4px 10px -2px rgb(28 33 36 / 0.05);
+  --shadow-floating: 0 20px 44px -10px rgb(28 33 36 / 0.16), 0 6px 18px -4px rgb(28 33 36 / 0.07);
+
+  --ease-expressive: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-snappy: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root {
+  color-scheme: light;
 }
 
 html {
@@ -19,17 +39,71 @@ html {
   font-family: var(--font-sans);
   background-color: #FAF8F4;
   color: #1C2124;
+  overflow-x: clip;
 }
 
-/* Subtle 3D interactive depth utilities */
+body {
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+/* Arabic / RTL Typography Hygiene (prevents letter-spacing glyph disconnection) */
+html[dir="rtl"] {
+  font-family: var(--font-arabic);
+  line-height: 1.72;
+}
+
+html[dir="rtl"] h1,
+html[dir="rtl"] h2,
+html[dir="rtl"] h3,
+html[dir="rtl"] h4,
+html[dir="rtl"] p,
+html[dir="rtl"] span,
+html[dir="rtl"] button,
+html[dir="rtl"] a,
+html[dir="rtl"] label {
+  letter-spacing: 0 !important;
+}
+
+html[dir="rtl"] .font-editorial {
+  font-family: var(--font-arabic);
+  line-height: 1.38;
+}
+
+/* Directional icon mirroring in RTL (arrows, chevrons, external links) */
+html[dir="rtl"] .rtl-flip {
+  transform: scaleX(-1);
+}
+
+/* Typography helpers */
+.font-editorial {
+  font-family: var(--font-serif);
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Restrained card elevation (clean border & subtle shadow, zero gimmicky 3D tilt) */
+.card-elevate {
+  transition: box-shadow 0.2s var(--ease-snappy), border-color 0.2s ease;
+  box-shadow: var(--shadow-xs);
+}
+
+.card-elevate:hover {
+  box-shadow: var(--shadow-soft);
+}
+
 .card-3d {
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
-  transform-style: preserve-3d;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .card-3d:hover {
-  transform: perspective(900px) translateY(-4px) rotateX(1.5deg);
-  box-shadow: 0 14px 28px -10px rgba(28, 33, 36, 0.16);
+  box-shadow: var(--shadow-soft);
 }
 
 .iso-stage-wrapper {
@@ -38,8 +112,8 @@ html {
 
 .iso-stage-3d {
   transform-style: preserve-3d;
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.55s ease;
-  box-shadow: 0 24px 44px -16px rgba(0, 0, 0, 0.55);
+  transition: transform 0.55s var(--ease-snappy), box-shadow 0.55s ease;
+  box-shadow: 0 24px 44px -16px rgba(0, 0, 0, 0.52);
 }
 
 .globe-halo {
@@ -59,10 +133,118 @@ html {
   animation: floatPin 2.8s ease-in-out infinite;
 }
 
+/* WCAG 2.2 AA Skip Link (Logical inline start for LTR & RTL) */
+.skip-link {
+  position: fixed;
+  inset-inline-start: -9999px;
+  inset-block-start: -100px;
+  background: #1C2124;
+  color: #FFD357;
+  border: 2px solid #FFD357;
+  padding: 0.75rem 1.25rem;
+  font-weight: 700;
+  font-size: 0.875rem;
+  z-index: 200;
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-floating);
+  transition: inset-block-start 0.15s ease;
+}
+
+.skip-link:focus {
+  inset-inline-start: 1rem;
+  inset-block-start: 1rem;
+  outline: 3px solid #0369A1;
+  outline-offset: 2px;
+}
+
+/* Global accessible focus ring */
+:focus-visible {
+  outline: 3px solid #0369A1;
+  outline-offset: 2px;
+}
+
+.bg-\[\#1C2124\] :focus-visible,
+.dark-chrome :focus-visible {
+  outline-color: #FFD357;
+}
+
+/* Prevent iOS Safari zoom on <16px inputs on mobile */
+@media (max-width: 767px) {
+  input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Scrollbar helpers */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.portal-scroll {
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.portal-scroll::-webkit-scrollbar,
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.portal-scroll::-webkit-scrollbar-thumb {
+  background: rgb(28 33 36 / 0.22);
+  border-radius: 9999px;
+}
+
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.22);
+  border-radius: 9999px;
+}
+
+/* Responsive stacked mobile tables */
+@media (max-width: 639px) {
+  .shat-table-stacked thead {
+    display: none;
+  }
+  .shat-table-stacked tbody tr {
+    display: block;
+    margin-bottom: 0.75rem;
+    border: 1px solid #E4DFD4;
+    border-radius: 0.875rem;
+    padding: 0.75rem;
+    background: #FFFFFF;
+  }
+  .shat-table-stacked tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.375rem 0;
+    border-bottom: 1px solid #F3EFE6;
+  }
+  .shat-table-stacked tbody td:last-child {
+    border-bottom: 0;
+  }
+  .shat-table-stacked tbody td::before {
+    content: attr(data-label);
+    font-weight: 700;
+    font-size: 0.75rem;
+    color: #4B5358;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
+  .card-elevate:hover,
   .card-3d:hover,
   .iso-stage-3d {
     transform: none !important;
@@ -77,34 +259,4 @@ html {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-}
-
-.font-editorial {
-  font-family: var(--font-serif);
-}
-
-.font-arabic {
-  font-family: var(--font-arabic);
-}
-
-:focus-visible {
-  outline: 3px solid #0369A1;
-  outline-offset: 2px;
-}
-
-.skip-link {
-  position: absolute;
-  left: -9999px;
-  top: 0;
-  background: #1C2124;
-  color: #FFFFFF;
-  padding: 0.75rem 1.25rem;
-  font-weight: 700;
-  z-index: 100;
-}
-
-.skip-link:focus {
-  left: 1rem;
-  top: 1rem;
-  border-radius: 0.5rem;
 }
