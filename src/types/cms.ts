@@ -323,6 +323,8 @@ export interface AuditEntry {
     | "monitor"
     | "navigation"
     | "sections"
+    | "knowledge"
+    | "ai"
     | "system";
   entityId?: string;
   action:
@@ -340,6 +342,36 @@ export interface AuditEntry {
   diff?: string;
 }
 
+export type AiProviderMode =
+  | "auto_free"
+  | "deepseek"
+  | "zhipu_glm"
+  | "qwen_dashscope"
+  | "siliconflow"
+  | "groq"
+  | "gemini"
+  | "kilo_free"
+  | "pollinations_free";
+
+export interface KnowledgeDoc {
+  id: string;
+  filename: string;
+  title: string;
+  category: string;
+  content: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: string;
+}
+
+export interface AiProviderConfig {
+  providerMode: AiProviderMode;
+  customModel: string;
+  apiKey: string;
+  systemPromptOverride: string;
+  includeLiveCmsData: boolean;
+}
+
 export interface CmsState {
   countries: CountryRecord[];
   latestItems: LatestItem[];
@@ -355,6 +387,8 @@ export interface CmsState {
   siteSections: SiteSectionConfig[];
   announcementBanner: AnnouncementBannerConfig;
   heroConfig: HeroBannerConfig;
+  knowledgeFiles: KnowledgeDoc[];
+  aiSettings: AiProviderConfig;
   auditLog: AuditEntry[];
   lastUpdatedAt: string;
 }

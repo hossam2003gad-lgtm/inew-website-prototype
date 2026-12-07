@@ -2,18 +2,27 @@ import { useEffect, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Bot,
   ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Megaphone,
   Save,
   Sparkles,
+  Trash2,
+  Upload,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
-import type { AnnouncementBannerConfig, HeroBannerConfig } from "../../types/cms";
+import type {
+  AiProviderConfig,
+  AiProviderMode,
+  AnnouncementBannerConfig,
+  HeroBannerConfig,
+} from "../../types/cms";
 import {
   MultilingualLocalizedInput,
   PortalHero,
@@ -28,6 +37,9 @@ export default function SiteSectionsPage() {
     updateSiteSections,
     updateAnnouncementBanner,
     updateHeroConfig,
+    addKnowledgeFile,
+    deleteKnowledgeFile,
+    updateAiSettings,
   } = useCms();
   const { pack } = useI18n();
   const { navigate } = useRouter();
@@ -38,11 +50,30 @@ export default function SiteSectionsPage() {
     cmsState.announcementBanner
   );
   const [heroDraft, setHeroDraft] = useState<HeroBannerConfig>(cmsState.heroConfig);
+  const [aiDraft, setAiDraft] = useState<AiProviderConfig>(cmsState.aiSettings);
 
   useEffect(() => {
     setBannerDraft(cmsState.announcementBanner);
     setHeroDraft(cmsState.heroConfig);
-  }, [cmsState.announcementBanner, cmsState.heroConfig, resetCounter]);
+    setAiDraft(cmsState.aiSettings);
+  }, [cmsState.announcementBanner, cmsState.heroConfig, cmsState.aiSettings, resetCounter]);
+
+  const handleUploadKnowledgeFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    addKnowledgeFile({
+      id: `doc-${Date.now()}`,
+      filename: file.name,
+      title: file.name.replace(/\.[^.]+$/, ""),
+      category: "Staff Portal Upload",
+      content: text.slice(0, 20000),
+      sizeBytes: file.size,
+      uploadedAt: new Date().toISOString().slice(0, 10),
+      uploadedBy: "Staff Portal",
+    });
+    e.target.value = "";
+  };
 
   const moveSection = (index: number, delta: -1 | 1) => {
     if (!canManage) return;
@@ -325,6 +356,116 @@ export default function SiteSectionsPage() {
               >
                 <Save className="h-4 w-4" aria-hidden="true" />
                 <span>Save Hero &amp; Spotlight</span>
+              </button>
+            </div>
+          </form>
+
+          {/* AI Assistant Knowledge Base & Free/Chinese LLM Config */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateAiSettings(aiDraft);
+            }}
+            className="rounded-2xl border border-[#1C2124]/12 bg-white p-5 shadow-xs space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1C2124]/10 pb-3">
+              <div className="flex items-center gap-2">
+                <Bot className="h-4 w-4 text-[#0369A1]" aria-hidden="true" />
+                <h2 className="font-editorial text-lg font-bold text-[#1C2124]">
+                  AI Assistant &amp; Attached Organisation Files
+                </h2>
+              </div>
+              <label className="inline-flex items-center gap-1.5 rounded-full bg-[#1C2124] px-3.5 py-1.5 text-xs font-bold text-[#FFD357] cursor-pointer hover:bg-[#2C3236]">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Attach File (.md / .txt / .csv)</span>
+                <input
+                  type="file"
+                  accept=".txt,.md,.csv,.json"
+                  onChange={handleUploadKnowledgeFile}
+                  className="sr-only"
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              {cmsState.knowledgeFiles.map((doc) => (
+                <div
+                  key={doc.id}
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-[#1C2124]/10 bg-[#FAF8F4] px-3.5 py-2.5 text-xs"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="h-4 w-4 shrink-0 text-[#0369A1]" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <div className="font-bold text-[#1C2124] truncate">{doc.filename}</div>
+                      <div className="text-[11px] text-[#4B5358] truncate">
+                        {doc.title} · {doc.category}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canManage}
+                    onClick={() => deleteKnowledgeFile(doc.id)}
+                    aria-label={`Remove ${doc.filename}`}
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#B91C1C] hover:bg-red-50 disabled:opacity-35"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider rtl:tracking-normal text-[#4B5358]">
+                  LLM Provider Mode (Free / Chinese / Global)
+                </label>
+                <select
+                  disabled={!canManage}
+                  value={aiDraft.providerMode}
+                  onChange={(e) =>
+                    setAiDraft({
+                      ...aiDraft,
+                      providerMode: e.target.value as AiProviderMode,
+                    })
+                  }
+                  className="w-full min-h-[42px] rounded-xl border border-[#1C2124]/20 bg-white px-3 py-2 text-sm text-[#1C2124]"
+                >
+                  <option value="auto_free">Auto Free Keyless (Kilo + Pollinations + Local RAG)</option>
+                  <option value="zhipu_glm">Zhipu GLM-4-Flash (Chinese Free Tier)</option>
+                  <option value="deepseek">DeepSeek Chat (Chinese)</option>
+                  <option value="qwen_dashscope">Alibaba Qwen DashScope (Chinese)</option>
+                  <option value="siliconflow">SiliconFlow Qwen2.5-7B-Instruct (Chinese Free)</option>
+                  <option value="groq">Groq Llama 3.3 70B</option>
+                  <option value="gemini">Google Gemini 2.5 Flash</option>
+                  <option value="kilo_free">Kilo Free Gateway (No Key Required)</option>
+                  <option value="pollinations_free">Pollinations Free (No Key Required)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider rtl:tracking-normal text-[#4B5358]">
+                  Optional API Key (Stored locally only)
+                </label>
+                <input
+                  type="password"
+                  dir="ltr"
+                  disabled={!canManage}
+                  value={aiDraft.apiKey}
+                  onChange={(e) => setAiDraft({ ...aiDraft, apiKey: e.target.value })}
+                  placeholder="Optional for DeepSeek / Zhipu GLM / Qwen..."
+                  className="w-full min-h-[42px] rounded-xl border border-[#1C2124]/20 px-3.5 py-2 text-sm disabled:bg-[#F3F4F6]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={!canManage}
+                className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-[#1C2124] px-4 py-2 text-xs font-bold text-[#FFD357] hover:bg-[#2C3236] disabled:opacity-45"
+              >
+                <Save className="h-4 w-4" aria-hidden="true" />
+                <span>Save AI Assistant Settings</span>
               </button>
             </div>
           </form>

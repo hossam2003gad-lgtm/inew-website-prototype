@@ -26,9 +26,11 @@ import {
   DEFAULT_SITE_SECTIONS,
   DEFAULT_TOP_BAR_LINKS,
 } from "../data/navigation";
+import { DEFAULT_AI_SETTINGS, DEFAULT_KNOWLEDGE_DOCS } from "../data/inewKnowledgeDocs";
 import { INITIAL_PUBLICATIONS } from "../data/publications";
 import type { PortalCapability } from "../types/auth";
 import type {
+  AiProviderConfig,
   AnnouncementBannerConfig,
   AuditEntry,
   CaseStudyItem,
@@ -36,6 +38,7 @@ import type {
   CountryRecord,
   GlossaryEntry,
   HeroBannerConfig,
+  KnowledgeDoc,
   LatestItem,
   MemberOrg,
   MonitorFigures,
@@ -51,7 +54,7 @@ import { downloadJsonBackup } from "../utils/export";
 import { useAuth } from "./AuthContext";
 import { useToast } from "./ToastContext";
 
-const CMS_STORAGE_KEY = "inew_cms_state_v4";
+const CMS_STORAGE_KEY = "inew_cms_state_v5";
 
 export interface PendingReviewItem {
   id: string;
@@ -77,6 +80,21 @@ interface CmsContextValue {
   publishedCaseStudies: CaseStudyItem[];
   publishedMembers: MemberOrg[];
   updateCountry: (isoNumeric: string, patch: Partial<CountryRecord>) => boolean;
+  bulkImportCountries: (
+    updates: Array<{
+      identifier: string;
+      endorsed?: boolean;
+      endorsedDate?: string;
+      implementationSteps?: boolean;
+      implementationNote?: string;
+      harmRecorded?: boolean;
+      harmSummary?: string;
+      populationM?: number;
+    }>
+  ) => { matched: number; unmatched: string[] };
+  addKnowledgeFile: (doc: KnowledgeDoc) => void;
+  deleteKnowledgeFile: (id: string) => boolean;
+  updateAiSettings: (patch: Partial<AiProviderConfig>) => boolean;
   updateMonitorFigures: (patch: Partial<MonitorFigures>) => boolean;
   syncMonitorFromEwm: () => boolean;
   upsertLatestItem: (item: LatestItem) => boolean;
@@ -142,6 +160,8 @@ function createDefaultState(): CmsState {
     siteSections: DEFAULT_SITE_SECTIONS,
     announcementBanner: DEFAULT_ANNOUNCEMENT_BANNER,
     heroConfig: DEFAULT_HERO_CONFIG,
+    knowledgeFiles: DEFAULT_KNOWLEDGE_DOCS,
+    aiSettings: DEFAULT_AI_SETTINGS,
     auditLog: [
       {
         id: "audit-seed-1",
@@ -178,6 +198,12 @@ function loadInitialState(): CmsState {
       siteSections: parsed.siteSections?.length
         ? parsed.siteSections
         : defaults.siteSections,
+      knowledgeFiles: parsed.knowledgeFiles?.length
+        ? parsed.knowledgeFiles
+        : defaults.knowledgeFiles,
+      aiSettings: parsed.aiSettings
+        ? { ...defaults.aiSettings, ...parsed.aiSettings }
+        : defaults.aiSettings,
     };
   } catch {
     return defaults;
@@ -266,6 +292,168 @@ export function CmsProvider({ children }: { children: ReactNode }) {
         };
       });
       pushToast({ variant: "success", title: "State record saved" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const bulkImportCountries = useCallback(
+    (
+      updates: Array<{
+        identifier: string;
+        endorsed?: boolean;
+        endorsedDate?: string;
+        implementationSteps?: boolean;
+        implementationNote?: string;
+        harmRecorded?: boolean;
+        harmSummary?: string;
+        populationM?: number;
+      }>
+    ): { matched: number; unmatched: string[] } => {
+      if (!requireCap("edit_endorsements", "bulk import country globe data")) {
+        return { matched: 0, unmatched: [] };
+      }
+      let matched = 0;
+      const unmatched: string[] = [];
+      setCmsState((prev) => {
+        const lookup = new Map<string, (typeof updates)[number]>();
+        for (const row of updates) {
+          const k = row.identifier.trim().toLowerCase();
+          if (k) lookup.set(k, row);
+        }
+        const matchedKeys = new Set<string>();
+        const countries = prev.countries.map((c) => {
+          const candidates = [
+            c.isoNumeric.toLowerCase(),
+            c.name.toLowerCase(),
+            ...(c.atlasNames ?? []).map((a) => a.toLowerCase()),
+          ];
+          const hitKey = candidates.find((cand) => lookup.has(cand));
+          if (!hitKey) return c;
+          const u = lookup.get(hitKey)!;
+          matchedKeys.add(hitKey);
+          matched++;
+          return {
+            ...c,
+            endorsed: u.endorsed !== undefined ? u.endorsed : c.endorsed,
+            endorsedDate:
+              u.endorsed === false
+                ? ""
+                : u.endorsedDate !== undefined
+                ? u.endorsedDate
+                : c.endorsedDate,
+            implementationSteps:
+              u.implementationSteps !== undefined
+                ? u.implementationSteps
+                : c.implementationSteps,
+            implementationNote:
+              u.implementationNote !== undefined && u.implementationNote !== ""
+                ? u.implementationNote
+                : c.implementationNote,
+            harmRecorded:
+              u.harmRecorded !== undefined ? u.harmRecorded : c.harmRecorded,
+            harmSummary:
+              u.harmSummary !== undefined && u.harmSummary !== ""
+                ? u.harmSummary
+                : c.harmSummary,
+            populationM:
+              u.populationM !== undefined && !Number.isNaN(u.populationM)
+                ? u.populationM
+                : c.populationM,
+          };
+        });
+        for (const row of updates) {
+          const k = row.identifier.trim().toLowerCase();
+          if (k && !matchedKeys.has(k)) unmatched.push(row.identifier);
+        }
+        const endorsedTotal = countries.filter((c) => c.endorsed).length;
+        return {
+          ...prev,
+          countries,
+          monitorFigures: {
+            ...prev.monitorFigures,
+            endorsedStatesTarget: endorsedTotal,
+          },
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "country",
+            action: "import",
+            summary: `Bulk updated ${matched} state(s) on 3D Globe dataset.`,
+          }),
+        };
+      });
+      pushToast({
+        variant: matched > 0 ? "success" : "warning",
+        title: `Globe data updated (${matched} states matched)`,
+        description:
+          unmatched.length > 0
+            ? `Unmatched: ${unmatched.slice(0, 4).join(", ")}`
+            : "All rows applied live to the 3D Globe.",
+      });
+      return { matched, unmatched };
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const addKnowledgeFile = useCallback(
+    (doc: KnowledgeDoc) => {
+      setCmsState((prev) => ({
+        ...prev,
+        knowledgeFiles: [doc, ...prev.knowledgeFiles],
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "knowledge",
+          entityId: doc.id,
+          action: "import",
+          summary: `Attached knowledge document "${doc.filename}" to INEW AI Assistant.`,
+        }),
+      }));
+      pushToast({
+        variant: "success",
+        title: `Attached ${doc.filename}`,
+        description: "The AI Assistant can now reference this file immediately.",
+      });
+    },
+    [pushToast, user]
+  );
+
+  const deleteKnowledgeFile = useCallback(
+    (id: string): boolean => {
+      if (!requireCap("manage_sections", "remove AI knowledge file")) return false;
+      setCmsState((prev) => {
+        const target = prev.knowledgeFiles.find((k) => k.id === id);
+        return {
+          ...prev,
+          knowledgeFiles: prev.knowledgeFiles.filter((k) => k.id !== id),
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "knowledge",
+            entityId: id,
+            action: "delete",
+            summary: `Removed AI knowledge file: ${target?.filename ?? id}`,
+          }),
+        };
+      });
+      pushToast({ variant: "info", title: "Knowledge file removed" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const updateAiSettings = useCallback(
+    (patch: Partial<AiProviderConfig>): boolean => {
+      if (!requireCap("manage_sections", "configure AI chatbot provider")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        aiSettings: { ...prev.aiSettings, ...patch },
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "ai",
+          action: "update",
+          summary: `Updated AI Assistant provider mode (${patch.providerMode ?? prev.aiSettings.providerMode}).`,
+        }),
+      }));
+      pushToast({ variant: "success", title: "AI Assistant settings saved" });
       return true;
     },
     [requireCap, pushToast, user]
@@ -942,11 +1130,15 @@ export function CmsProvider({ children }: { children: ReactNode }) {
 
   const exportJsonBackup = useCallback(() => {
     if (!requireCap("export_import", "export Article 36 CMS backup")) return;
-    downloadJsonBackup(cmsState);
+    const sanitized: CmsState = {
+      ...cmsState,
+      aiSettings: { ...cmsState.aiSettings, apiKey: "" },
+    };
+    downloadJsonBackup(sanitized);
     pushToast({
       variant: "success",
       title: "Article 36 JSON backup exported",
-      description: "Full portable snapshot downloaded.",
+      description: "Full portable snapshot downloaded (API keys excluded).",
     });
   }, [requireCap, cmsState, pushToast]);
 
@@ -1082,6 +1274,10 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       resetCounter,
       ...metrics,
       updateCountry,
+      bulkImportCountries,
+      addKnowledgeFile,
+      deleteKnowledgeFile,
+      updateAiSettings,
       updateMonitorFigures,
       syncMonitorFromEwm,
       upsertLatestItem,
@@ -1116,6 +1312,10 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       resetCounter,
       metrics,
       updateCountry,
+      bulkImportCountries,
+      addKnowledgeFile,
+      deleteKnowledgeFile,
+      updateAiSettings,
       updateMonitorFigures,
       syncMonitorFromEwm,
       upsertLatestItem,

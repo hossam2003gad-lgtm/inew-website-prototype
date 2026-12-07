@@ -32,7 +32,7 @@ export const EN_PACK: LocalePack = {
     badge: "92 Endorsing States · Global Civil Society Network",
     headline: "When towns and cities are bombed, 90% of those killed are civilians.",
     subtitle:
-      "Explosive weapons with wide area effects destroy homes, hospitals, and water networks—creating reverberating effects for years afterwards. Explore global data, read the Political Declaration, or take action with 58 INEW member organisations.",
+      "When explosive weapons are used in populated areas their effects tend to be indiscriminate, with a staggering proportion of death and injuries inflicted on civilians—damaging homes, hospitals, schools, and water networks for years afterwards.",
     ctaMap: "Explore 3D Globe & Map",
     ctaPortals: "Open Staff & Member Portals",
     ctaIssue: "Understand the Issue",
@@ -135,19 +135,19 @@ export const EN_PACK: LocalePack = {
     kicker: "The Issue · Explosive Weapons in Populated Areas",
     heading: "Why urban bombing causes catastrophic civilian harm",
     intro:
-      "When explosive weapons designed for open battlefields—such as heavy artillery, unguided rockets, mortars, and large aerial bombs—are used in cities, towns, and neighbourhoods, civilians consistently pay the highest price.",
-    whichWeaponsTitle: "Which weapons cause wide area effects?",
+      "When explosive weapons are used in populated areas their effects tend to be indiscriminate, with a staggering proportion of death and injuries inflicted on civilians. They often cause high levels of immediate and long-term harm to individuals and communities.",
+    whichWeaponsTitle: "Blast, fragmentation & wide area effects",
     whichWeaponsBody:
-      "Heavy artillery shells, multi-barrel rocket launchers, mortars, large aircraft bombs, and improvised explosive devices produce blast waves and high-velocity fragmentation across large radii or suffer from inherent inaccuracy when fired indirectly.",
-    populatedAreaTitle: "What counts as a populated area?",
+      "The explosive blast and fragmentation kill and injure people where weapons detonate, and damage objects, buildings, and infrastructure. Heavy artillery, unguided rockets, mortars, and large aerial bombs are designed for open battlefields—not neighbourhoods.",
+    populatedAreaTitle: "Vital civilian infrastructure & basic necessities",
     populatedAreaBody:
-      "Any permanent or temporary concentration of civilians: cities, towns, villages, residential districts, markets, schools, hospitals, public transit hubs, and displacement camps.",
-    wideAreaTitle: "Why wide area effects are central",
+      "Destruction of infrastructure vital to the civilian population—including water and sanitation, housing, schools, and hospitals—deprives civilians of basic necessities and results in a pattern of wider, long-term suffering.",
+    wideAreaTitle: "Long-term reverberating harm & exclusion",
     wideAreaBody:
-      "Blast waves reflect off concrete walls, shattering windows and collapsing multi-storey buildings. Even a single strike can sever electrical cables, gas mains, and underground water pipes serving tens of thousands of residents.",
+      "Victims and survivors of explosive weapons face long-term challenges of disability, psychological harm, and social and economic exclusion, while unexploded ordnance blocks safe return.",
     ninetyPercentTitle: "Why 90% of casualties are civilians",
     ninetyPercentBody:
-      "Over more than a decade of global monitoring by AOAV and the Explosive Weapons Monitor, whenever explosive weapons are used in populated areas, roughly 9 out of 10 people killed or injured are civilians.",
+      "Across over a decade of global monitoring, whenever explosive weapons are used in populated areas, around 90% of casualties are civilians—confirming why military-grade explosive force is unacceptable in towns and cities.",
     faqHeading: "Frequently asked questions",
     glossaryHeading: "Key terms (Glossary)",
     glossarySearchPlaceholder: "Filter glossary terms...",
@@ -160,7 +160,7 @@ export const EN_PACK: LocalePack = {
     heading: "Political Declaration on Explosive Weapons in Populated Areas",
     plainSummaryTitle: "Plain-language summary",
     plainSummary:
-      "Adopted in Dublin on 18 November 2022, the Political Declaration commits endorsing states to strengthen civilian protection by restricting or refraining from the use of explosive weapons with wide area effects in populated areas, tracking civilian harm, assisting survivors, facilitating humanitarian access, and clearing explosive remnants of war.",
+      "The Political Declaration on Strengthening the Protection of Civilians from the Humanitarian Consequences Arising from the Use of Explosive Weapons in Populated Areas is the first formal international recognition that using explosive weapons in populated areas is the leading cause of civilian casualties in armed conflict—finalised in Geneva on 17 June 2022 and adopted in Dublin on 18 November 2022.",
     fullTextTitle: "Full Text of the Political Declaration",
     readFullText: "Expand full text",
     hideFullText: "Collapse full text",
@@ -292,9 +292,9 @@ export const EN_PACK: LocalePack = {
     },
     joinSection: {
       heading: "Join INEW as a Member Organisation",
-      eligibilityTitle: "Who can join & what membership involves",
+      eligibilityTitle: "Who can join & what membership involves (No fee)",
       eligibilityBody:
-        "INEW brings together 58 national and international non-governmental organisations united behind the goal of preventing human suffering from the use of explosive weapons in populated areas. Membership involves endorsing INEW's shared call to action and collaborating on advocacy, research, or survivor support.",
+        "INEW is open to interested non-governmental organisations worldwide with no joining fee or annual subscription. Prospective members endorse the INEW Call to Action—acknowledging severe civilian harm, striving to avoid it, upholding victim rights, and developing stronger international standards—and abide by the INEW Membership Pledge.",
       benefitsTitle: "Member benefits",
       benefitsList: [
         "Coordinate joint diplomatic statements at the UN General Assembly, Security Council, and Declaration conferences.",

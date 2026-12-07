@@ -1,13 +1,21 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { ArrowUpRight, CheckCircle2, Mail } from "lucide-react";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useToast } from "../../context/ToastContext";
+import { ScrollProgressBeam } from "../motion/MotionPrimitives";
+import { StaffQuickEditBar } from "../public/StaffQuickEditBar";
 import { CookieBanner } from "./CookieBanner";
 import { GlobalSearchModal } from "./GlobalSearchModal";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { PublicFooter } from "./PublicFooter";
 import { PublicHeader } from "./PublicHeader";
+
+const InewChatbotWidget = lazy(() =>
+  import("../public/InewChatbotWidget").then((m) => ({
+    default: m.InewChatbotWidget,
+  }))
+);
 
 export function PersistentNewsletterBar() {
   const { pack } = useI18n();
@@ -121,10 +129,12 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-[#FAF8F4] text-[#1C2124]">
+      <ScrollProgressBeam />
       <PublicHeader
         onOpenSearch={() => setSearchOpen(true)}
         onOpenMobileMenu={() => setMobileOpen(true)}
       />
+      <StaffQuickEditBar />
 
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 outline-none">
         {children}
@@ -134,6 +144,10 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <PublicFooter />
       <CookieBanner />
+
+      <Suspense fallback={null}>
+        <InewChatbotWidget />
+      </Suspense>
 
       <MobileNavDrawer
         open={mobileOpen}

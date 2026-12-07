@@ -21,7 +21,9 @@ import { useRouter } from "../../context/RouterContext";
 import type { SiteSectionKey } from "../../types/cms";
 import { formatDisplayDate } from "../../utils/date";
 import { WorldMapSection } from "../../components/interactive/WorldMapSection";
+import { RevealOnScroll, StaggerGroup, StaggerItem } from "../../components/motion/MotionPrimitives";
 import { GlossaryRichText, KpiCard } from "../../components/ui";
+import { motion, useReducedMotion } from "framer-motion";
 
 export function HomePage() {
   const {
@@ -34,6 +36,7 @@ export function HomePage() {
   } = useCms();
   const { locale, pack, resolveText } = useI18n();
   const { navigate } = useRouter();
+  const prefersReduced = useReducedMotion();
 
   const [lookupInput, setLookupInput] = useState("");
   const [selectedIso, setSelectedIso] = useState<string>("372"); // Ireland default
@@ -127,9 +130,11 @@ export function HomePage() {
             className="relative overflow-hidden bg-[#FAF8F4] py-12 sm:py-16 lg:py-20"
           >
             {/* Subtle starburst geometric watermark inspired by INEW identity */}
-            <svg
+            <motion.svg
               viewBox="0 0 240 240"
               aria-hidden="true"
+              animate={prefersReduced ? undefined : { rotate: 360 }}
+              transition={{ duration: 96, repeat: Infinity, ease: "linear" }}
               className="pointer-events-none absolute -end-16 -top-12 h-72 w-72 text-[#FFD357]/35"
               fill="none"
             >
@@ -143,7 +148,7 @@ export function HomePage() {
                 <line x1="194" y1="46" x2="156" y2="84" />
                 <line x1="84" y1="156" x2="46" y2="194" />
               </g>
-            </svg>
+            </motion.svg>
 
             <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
               <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
@@ -174,7 +179,7 @@ export function HomePage() {
                     <button
                       type="button"
                       onClick={() => navigate(hero.primaryCtaTo || "/map")}
-                      className="inline-flex min-h-[46px] items-center gap-2 rounded-xl bg-[#1C2124] px-5 py-2.5 text-sm font-bold text-[#FFD357] hover:bg-[#2C3236] transition-colors"
+                      className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#1C2124] px-6 py-2.5 text-sm font-bold text-[#FFD357] hover:bg-[#2C3236] shadow-xs transition-all active:scale-95"
                     >
                       <Globe2 className="h-4 w-4" aria-hidden="true" />
                       <span>{resolveText(hero.primaryCtaLabel, pack.hero.ctaMap)}</span>
@@ -182,7 +187,7 @@ export function HomePage() {
                     <button
                       type="button"
                       onClick={() => navigate("/issue")}
-                      className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-[#1C2124]/20 bg-white px-5 py-2.5 text-sm font-bold text-[#1C2124] hover:bg-[#FFF6DC] transition-colors"
+                      className="inline-flex min-h-[48px] items-center gap-2 rounded-full border border-[#1C2124]/15 bg-white px-6 py-2.5 text-sm font-bold text-[#1C2124] hover:bg-[#FFF6DC] transition-all active:scale-95"
                     >
                       <BookOpen className="h-4 w-4 text-[#0369A1]" aria-hidden="true" />
                       <span>{pack.hero.ctaIssue}</span>
@@ -190,7 +195,7 @@ export function HomePage() {
                   </div>
 
                   {/* Clean Spotlight Strip */}
-                  <div className="rounded-2xl border border-[#1C2124]/12 bg-white p-4 sm:p-5">
+                  <div className="rounded-[28px] border border-[#1C2124]/12 bg-white p-5 sm:p-6 shadow-xs">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="text-xs font-bold uppercase tracking-wider rtl:tracking-normal text-[#0369A1]">
@@ -203,7 +208,7 @@ export function HomePage() {
                       <button
                         type="button"
                         onClick={() => navigate("/conferences")}
-                        className="shrink-0 inline-flex items-center gap-1 rounded-xl border border-[#1C2124]/15 bg-[#FAF8F4] px-3 py-1.5 text-xs font-bold text-[#1C2124] hover:bg-[#FFF6DC]"
+                        className="shrink-0 inline-flex items-center gap-1 rounded-full border border-[#1C2124]/15 bg-[#FAF8F4] px-3.5 py-1.5 text-xs font-bold text-[#1C2124] hover:bg-[#FFF6DC]"
                       >
                         <span>{pack.common.learnMore}</span>
                         <ArrowUpRight className="h-3.5 w-3.5 rtl-flip" aria-hidden="true" />
@@ -213,7 +218,7 @@ export function HomePage() {
                 </div>
 
                 {/* Instant 193-State Country Lookup Panel */}
-                <div className="lg:col-span-5 rounded-2xl border border-[#1C2124]/15 bg-white p-5 sm:p-6 shadow-xs">
+                <div className="lg:col-span-5 rounded-[28px] border border-[#1C2124]/12 bg-white p-6 sm:p-7 shadow-soft">
                   <div className="text-xs font-bold uppercase tracking-wider rtl:tracking-normal text-[#0369A1]">
                     {pack.hero.lookupKicker}
                   </div>
@@ -425,40 +430,50 @@ export function HomePage() {
                 </a>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <KpiCard
-                  label={pack.hero.kpiCivilians}
-                  value={monitor.civilianCasualtiesStr}
-                  sublabel={`${monitor.incidentsCount.toLocaleString()} incidents · ${monitor.injuriesRangeStr}`}
-                  accent="red"
-                  icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
-                  onClick={() => navigate("/monitor")}
-                />
-                <KpiCard
-                  label={pack.hero.kpiCountries}
-                  value={monitor.harmCountriesCount}
-                  sublabel={monitor.periodLabel}
-                  accent="yellow"
-                  icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
-                  onClick={() => navigate("/map")}
-                />
-                <KpiCard
-                  label={pack.hero.kpiEndorsed}
-                  value={`${endorsedCountriesCount} / ${totalStatesCount}`}
-                  sublabel="UNODA Political Declaration"
-                  accent="sky"
-                  icon={<CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
-                  onClick={() => navigate("/declaration")}
-                />
-                <KpiCard
-                  label={pack.hero.kpiInfrastructure}
-                  value={monitor.infrastructureIncidentsCount.toLocaleString()}
-                  sublabel="Healthcare, water, food & education (Q2 2026)"
-                  accent="emerald"
-                  icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
-                  onClick={() => navigate("/issue#city-explainer")}
-                />
-              </div>
+              <RevealOnScroll>
+                <StaggerGroup className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  <StaggerItem>
+                    <KpiCard
+                      label={pack.hero.kpiCivilians}
+                      value={monitor.civilianCasualtiesStr}
+                      sublabel={`${monitor.incidentsCount.toLocaleString()} incidents · ${monitor.injuriesRangeStr}`}
+                      accent="red"
+                      icon={<ShieldAlert className="h-5 w-5" aria-hidden="true" />}
+                      onClick={() => navigate("/monitor")}
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KpiCard
+                      label={pack.hero.kpiCountries}
+                      value={monitor.harmCountriesCount}
+                      sublabel={monitor.periodLabel}
+                      accent="yellow"
+                      icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
+                      onClick={() => navigate("/map")}
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KpiCard
+                      label={pack.hero.kpiEndorsed}
+                      value={`${endorsedCountriesCount} / ${totalStatesCount}`}
+                      sublabel="UNODA Political Declaration"
+                      accent="sky"
+                      icon={<CheckCircle2 className="h-5 w-5" aria-hidden="true" />}
+                      onClick={() => navigate("/declaration")}
+                    />
+                  </StaggerItem>
+                  <StaggerItem>
+                    <KpiCard
+                      label={pack.hero.kpiInfrastructure}
+                      value={monitor.infrastructureIncidentsCount.toLocaleString()}
+                      sublabel="Healthcare, water, food & education (Q2 2026)"
+                      accent="emerald"
+                      icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
+                      onClick={() => navigate("/issue#city-explainer")}
+                    />
+                  </StaggerItem>
+                </StaggerGroup>
+              </RevealOnScroll>
             </div>
           </section>
         );
@@ -734,41 +749,43 @@ export function HomePage() {
               </div>
 
               {/* 3 Impact Statements: 2011 / 92 / Now */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-10">
-                <div className="rounded-2xl border border-[#1C2124]/12 bg-[#FAF8F4] p-6">
-                  <div className="font-editorial text-4xl font-extrabold text-[#1C2124] tabular-nums">
-                    2011
+              <RevealOnScroll>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
+                  <div className="rounded-[28px] border border-[#1C2124]/10 bg-[#FAF8F4] p-7 card-elevate">
+                    <div className="font-editorial text-4xl font-extrabold text-[#1C2124] tabular-nums">
+                      2011
+                    </div>
+                    <h3 className="mt-2 font-bold text-base text-[#1C2124]">
+                      {pack.about.impact2011Title}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-[#4B5358] leading-relaxed">
+                      {pack.about.impact2011Body}
+                    </p>
                   </div>
-                  <h3 className="mt-2 font-bold text-base text-[#1C2124]">
-                    {pack.about.impact2011Title}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[#4B5358] leading-relaxed">
-                    {pack.about.impact2011Body}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] p-6">
-                  <div className="font-editorial text-4xl font-extrabold text-[#1C2124] tabular-nums">
-                    {endorsedCountriesCount}
+                  <div className="rounded-[28px] border border-[#FFD357] bg-[#FFF6DC] p-7 card-elevate">
+                    <div className="font-editorial text-4xl font-extrabold text-[#1C2124] tabular-nums">
+                      {endorsedCountriesCount}
+                    </div>
+                    <h3 className="mt-2 font-bold text-base text-[#1C2124]">
+                      {pack.about.impact83Title}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-[#2C3236] leading-relaxed">
+                      {pack.about.impact83Body}
+                    </p>
                   </div>
-                  <h3 className="mt-2 font-bold text-base text-[#1C2124]">
-                    {pack.about.impact83Title}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[#2C3236] leading-relaxed">
-                    {pack.about.impact83Body}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#1C2124]/12 bg-[#1C2124] p-6 text-white">
-                  <div className="font-editorial text-4xl font-extrabold text-[#FFD357]">
-                    Now
+                  <div className="rounded-[28px] border border-[#1C2124]/12 bg-[#1C2124] p-7 text-white card-elevate">
+                    <div className="font-editorial text-4xl font-extrabold text-[#FFD357]">
+                      Now
+                    </div>
+                    <h3 className="mt-2 font-bold text-base text-white">
+                      {pack.about.impactNowTitle}
+                    </h3>
+                    <p className="mt-1.5 text-sm text-[#D1D5DB] leading-relaxed">
+                      {pack.about.impactNowBody}
+                    </p>
                   </div>
-                  <h3 className="mt-2 font-bold text-base text-white">
-                    {pack.about.impactNowTitle}
-                  </h3>
-                  <p className="mt-1.5 text-sm text-[#D1D5DB] leading-relaxed">
-                    {pack.about.impactNowBody}
-                  </p>
                 </div>
-              </div>
+              </RevealOnScroll>
 
               {/* Unified INEW + Declaration Timeline */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">

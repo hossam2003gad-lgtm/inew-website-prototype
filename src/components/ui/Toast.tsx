@@ -36,7 +36,7 @@ export function ToastViewport({ toasts, onDismiss }: ToastViewportProps) {
       role="status"
       aria-live="polite"
       aria-relevant="additions text"
-      className="fixed bottom-[max(1rem,env(safe-area-inset-bottom,1rem))] end-4 z-[95] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2.5 pointer-events-none"
+      className="fixed bottom-20 end-5 z-[95] flex w-[min(380px,calc(100vw-2rem))] flex-col gap-2.5 pointer-events-none"
     >
       {toasts.slice(-5).map((toast) => {
         const style = VARIANT_STYLES[toast.variant];

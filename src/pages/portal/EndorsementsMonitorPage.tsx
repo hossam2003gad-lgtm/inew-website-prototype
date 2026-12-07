@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  Download,
   ExternalLink,
+  FileSpreadsheet,
   Globe2,
   RefreshCw,
   Save,
   Search,
+  Upload,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useCms } from "../../context/CmsContext";
@@ -13,6 +16,11 @@ import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
 import { KpiCard } from "../../components/ui/KpiCard";
 import { formatDateTime } from "../../utils/date";
+import {
+  downloadCountriesCsv,
+  parseCountriesCsvOrJson,
+  type ParsedCountryImportRow,
+} from "../../utils/export";
 import { PortalHero, RestrictedNotice } from "./portalShared";
 
 export default function EndorsementsMonitorPage() {
@@ -26,6 +34,7 @@ export default function EndorsementsMonitorPage() {
     endorsedPopulationPct,
     harmRecordedCount,
     updateCountry,
+    bulkImportCountries,
     updateMonitorFigures,
     syncMonitorFromEwm,
   } = useCms();
@@ -56,6 +65,8 @@ export default function EndorsementsMonitorPage() {
   const [harmRec, setHarmRec] = useState(selectedCountry?.harmRecorded ?? false);
   const [harmSummary, setHarmSummary] = useState(selectedCountry?.harmSummary ?? "");
   const [parlAsk, setParlAsk] = useState(selectedCountry?.parliamentaryAsk ?? "");
+  const [bulkRaw, setBulkRaw] = useState("");
+  const [bulkRows, setBulkRows] = useState<ParsedCountryImportRow[]>([]);
 
   // Monitor KPI form state
   const [periodLabel, setPeriodLabel] = useState(cmsState.monitorFigures.periodLabel);
@@ -514,6 +525,84 @@ export default function EndorsementsMonitorPage() {
           )}
         </section>
       </div>
+
+      {/* Zero-Code Bulk CSV / Excel / JSON Globe Data Importer */}
+      <section className="rounded-2xl border border-[#1C2124]/12 bg-white p-5 shadow-xs space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1C2124]/10 pb-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0369A1]">
+              <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+              <span>Zero-Code Spreadsheet Sync</span>
+            </div>
+            <h2 className="mt-1 font-editorial text-xl font-bold text-[#1C2124]">
+              Attach CSV / Excel / JSON Updates to the 3D Globe
+            </h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => downloadCountriesCsv(cmsState.countries)}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#1C2124]/20 bg-[#FAF8F4] px-4 py-1.5 text-xs font-bold text-[#1C2124] hover:bg-[#FFF6DC]"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Download CSV Template</span>
+            </button>
+            <label className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#1C2124] px-4 py-1.5 text-xs font-bold text-[#FFD357] cursor-pointer hover:bg-[#2C3236]">
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Upload .CSV / .JSON</span>
+              <input
+                type="file"
+                accept=".csv,.tsv,.txt,.json"
+                disabled={!canEditCountries}
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  const txt = await f.text();
+                  setBulkRaw(txt);
+                  setBulkRows(parseCountriesCsvOrJson(txt));
+                }}
+                className="sr-only"
+              />
+            </label>
+          </div>
+        </div>
+
+        <textarea
+          rows={4}
+          dir="ltr"
+          disabled={!canEditCountries}
+          value={bulkRaw}
+          onChange={(e) => {
+            setBulkRaw(e.target.value);
+            setBulkRows(parseCountriesCsvOrJson(e.target.value));
+          }}
+          placeholder={"Country,Endorsed,Endorsed_Date,Implementation_Steps,Harm_Recorded,Implementation_Note\nEgypt,Yes,2026-12,Yes,No,National focal point designated"}
+          className="w-full rounded-2xl border border-[#1C2124]/20 bg-[#FAF8F4] p-3 font-mono text-xs text-[#1C2124] disabled:opacity-50"
+        />
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-[#4B5358]">
+            {bulkRows.length > 0
+              ? `${bulkRows.length} state row(s) parsed and ready to apply live to the 3D Globe.`
+              : "Paste Excel/Google Sheets rows or upload a CSV file above."}
+          </span>
+          <button
+            type="button"
+            disabled={!canEditCountries || bulkRows.length === 0}
+            onClick={() => {
+              const res = bulkImportCountries(bulkRows);
+              if (res.matched > 0) {
+                setBulkRaw("");
+                setBulkRows([]);
+              }
+            }}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#0369A1] px-5 py-2 text-xs font-bold text-white hover:bg-[#075985] disabled:opacity-45"
+          >
+            <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Apply Bulk Update to Globe</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

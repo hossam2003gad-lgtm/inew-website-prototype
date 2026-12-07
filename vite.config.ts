@@ -4,4 +4,15 @@ import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "motion-vendor": ["framer-motion"],
+          "geo-vendor": ["d3-geo", "topojson-client"],
+          "icons-vendor": ["lucide-react"],
+        },
+      },
+    },
+  },
 });
