@@ -7,16 +7,15 @@ import {
   ExternalLink,
   FileText,
   Globe,
-  Languages,
+  KeyRound,
+  LayoutGrid,
   Mail,
-  PenSquare,
   Search,
   ShieldCheck,
   X,
 } from "lucide-react";
 import {
   COMMITMENT_AREAS,
-  DECLARATION_LANGS,
   FAQ_ITEMS,
   HISTORY_TIMELINE,
   INITIAL_COUNTRIES,
@@ -29,53 +28,94 @@ import {
   type LatestItem,
   type MemberOrg,
 } from "./data/inewData";
+import { LOCALES, type LocaleCode } from "./data/i18n";
 import { GlossaryTerm } from "./components/GlossaryTerm";
 import { WorldMapSection } from "./components/WorldMapSection";
 import { CityExplainer } from "./components/CityExplainer";
-import { CmsStudioDrawer } from "./components/CmsStudioDrawer";
+import { PortalLoginModal, type PortalUser } from "./components/PortalLoginModal";
+import { ControlPortalModal, type AuditEntry } from "./components/ControlPortalModal";
 
-const STORAGE_KEY = "inew_prototype_cms_v1";
+const STORAGE_KEY = "inew_prototype_cms_v2";
+const AUTH_STORAGE_KEY = "inew_prototype_user_v1";
 
 interface StoredState {
   countries: CountryRecord[];
   latest: LatestItem[];
   members: MemberOrg[];
   glossary: GlossaryEntry[];
+  monitorFigures: { civiliansHarmed: string; countriesWithHarm: number };
+  auditLog: AuditEntry[];
 }
 
+const DEFAULT_STATE: StoredState = {
+  countries: INITIAL_COUNTRIES,
+  latest: INITIAL_LATEST,
+  members: INITIAL_MEMBERS,
+  glossary: INITIAL_GLOSSARY,
+  monitorFigures: { civiliansHarmed: "24,800+", countriesWithHarm: 34 },
+  auditLog: [
+    {
+      id: "aud-0",
+      timestamp: "2026-12-07 20:00",
+      actor: "System Sync",
+      role: "researcher",
+      action: "Initialised Explosive Weapons Monitor headline cache",
+    },
+  ],
+};
+
 export default function App() {
+  const [locale, setLocale] = useState<LocaleCode>("en");
+  const t = LOCALES[locale];
+
   const [cmsState, setCmsState] = useState<StoredState>(() => {
     if (typeof window !== "undefined") {
       try {
         const raw = window.localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as StoredState;
-          if (parsed.countries && parsed.latest && parsed.members && parsed.glossary) {
+          if (parsed.countries && parsed.latest && parsed.members && parsed.glossary && parsed.monitorFigures) {
             return parsed;
           }
         }
       } catch {
-        // Fallback to defaults
+        // Use default state
       }
     }
-    return {
-      countries: INITIAL_COUNTRIES,
-      latest: INITIAL_LATEST,
-      members: INITIAL_MEMBERS,
-      glossary: INITIAL_GLOSSARY,
-    };
+    return DEFAULT_STATE;
+  });
+
+  const [currentUser, setCurrentUser] = useState<PortalUser | null>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
+        if (raw) return JSON.parse(raw) as PortalUser;
+      } catch {
+        // Ignore
+      }
+    }
+    return null;
   });
 
   useEffect(() => {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cmsState));
     } catch {
-      // Ignore storage quota errors
+      // Ignore quota
     }
   }, [cmsState]);
 
-  const [cmsOpen, setCmsOpen] = useState(false);
-  const [siteRtl, setSiteRtl] = useState(false);
+  useEffect(() => {
+    try {
+      if (currentUser) window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(currentUser));
+      else window.localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  }, [currentUser]);
+
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [portalOpen, setPortalOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState("");
 
@@ -84,22 +124,17 @@ export default function App() {
   const [selectedCountry, setSelectedCountry] = useState<CountryRecord>(INITIAL_COUNTRIES[2]);
   const [lookupFallbackName, setLookupFallbackName] = useState<string | null>(null);
 
-  // Declaration Language & Commitment Accordion
-  const [declLang, setDeclLang] = useState<keyof typeof DECLARATION_LANGS>("en");
+  // Declaration Accordion
   const [openCommitment, setOpenCommitment] = useState<string>("military-policy");
 
-  // Latest Filter
+  // Latest & Publications filters
   const [latestFilter, setLatestFilter] = useState<string>("All");
-
-  // Publications Filter
   const [pubTheme, setPubTheme] = useState<string>("All");
   const [pubType, setPubType] = useState<string>("All");
   const [pubYear, setPubYear] = useState<string>("All");
 
-  // Members Search
+  // Members Search & FAQ
   const [memberQuery, setMemberQuery] = useState<string>("");
-
-  // FAQ Accordion
   const [openFaq, setOpenFaq] = useState<number>(0);
 
   // Newsletter & GDPR Consent
@@ -107,11 +142,24 @@ export default function App() {
   const [newsletterDone, setNewsletterDone] = useState(false);
   const [cookieDismissed, setCookieDismissed] = useState(false);
 
-  // Live Monitor Headline KPIs (reactive to CMS edits)
+  // Live Monitor KPIs
   const initialEndorsedCount = 24;
   const currentEndorsedInDataset = cmsState.countries.filter((c) => c.endorsed).length;
   const liveEndorsedTotal = 88 + (currentEndorsedInDataset - initialEndorsedCount);
-  const harmCountriesCount = 34 + (cmsState.countries.filter((c) => c.harmRecorded).length - 13);
+  const harmCountriesCount =
+    cmsState.monitorFigures.countriesWithHarm +
+    (cmsState.countries.filter((c) => c.harmRecorded).length - 13);
+
+  const appendAudit = (prev: StoredState, action: string): AuditEntry[] => [
+    {
+      id: `aud-${Date.now()}`,
+      timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
+      actor: currentUser?.name || "Demo Evaluator",
+      role: currentUser?.role || "admin",
+      action,
+    },
+    ...prev.auditLog,
+  ];
 
   const handleLookupSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -150,11 +198,25 @@ export default function App() {
             ...prev.latest,
           ]
         : prev.latest;
-      return { ...prev, countries: nextCountries, latest: nextLatest };
+      return {
+        ...prev,
+        countries: nextCountries,
+        latest: nextLatest,
+        auditLog: appendAudit(prev, `Updated country record: ${updated.name} (endorsed=${updated.endorsed})`),
+      };
     });
     if (selectedCountry.isoNumeric === updated.isoNumeric) {
       setSelectedCountry(updated);
     }
+  };
+
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(cmsState, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "inew-portal-export.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
   };
 
   const filteredLatest = useMemo(() => {
@@ -209,42 +271,67 @@ export default function App() {
     return items.slice(0, 8);
   }, [globalQuery, cmsState]);
 
-  const activeDecl = DECLARATION_LANGS[declLang];
+  const openPortalsOrLogin = () => {
+    if (currentUser) setPortalOpen(true);
+    else setLoginOpen(true);
+  };
 
   return (
-    <div dir={siteRtl ? "rtl" : "ltr"} className={siteRtl ? "font-arabic" : ""}>
+    <div dir={t.dir} lang={t.code} className={t.dir === "rtl" ? "font-arabic" : ""}>
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
 
-      {/* Top Tender Prototype Notice Banner */}
+      {/* Top 7-Language + Portal Gateway Bar */}
       <div className="bg-[#1C2124] text-[#FAF8F4] text-xs py-2 px-4 border-b border-white/10">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <span className="inline-block px-2 py-0.5 rounded bg-[#FFD357] text-[#1C2124] font-extrabold text-[10px] uppercase tracking-wider">
-              Tender Prototype
+              7-Locale 3D Prototype
             </span>
-            <span>
-              Interactive architecture concept for <strong>inew.org</strong> · Prepared by{" "}
-              <strong>Husam Jad</strong> (WCAG 2.2 AA · Next.js + Headless CMS)
+            <span className="hidden sm:inline">
+              Concept for <strong>inew.org</strong> · Engineered by <strong>Husam Jad</strong>
             </span>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 7-Language Switcher */}
+            <div className="flex flex-wrap items-center gap-1 bg-white/10 p-0.5 rounded-lg" role="group" aria-label="Select interface language (7 languages)">
+              {(Object.keys(LOCALES) as LocaleCode[]).map((code) => {
+                const active = locale === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setLocale(code)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold transition-colors ${
+                      active ? "bg-[#FFD357] text-[#1C2124]" : "text-[#FAF8F4] hover:bg-white/15"
+                    }`}
+                  >
+                    {LOCALES[code].shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Portal Login / Active Role Workspace */}
             <button
               type="button"
-              onClick={() => setSiteRtl((v) => !v)}
+              onClick={() => setLoginOpen(true)}
               className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-semibold"
             >
-              <Languages className="w-3.5 h-3.5 text-[#FFD357]" />
-              {siteRtl ? "Switch to EN (LTR)" : "Preview العربية (RTL)"}
+              <KeyRound className="w-3.5 h-3.5 text-[#38BDF8]" />
+              {currentUser ? currentUser.name.split(" ")[0] : t.nav.portalLogin}
             </button>
+
             <button
               type="button"
-              onClick={() => setCmsOpen(true)}
+              onClick={openPortalsOrLogin}
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#FFD357] text-[#1C2124] font-bold text-[11px] hover:bg-[#f6c43e] transition-colors"
             >
-              <PenSquare className="w-3.5 h-3.5" />
-              Staff CMS Studio (Try Editing)
+              <LayoutGrid className="w-3.5 h-3.5" />
+              {t.nav.controlPortals}
             </button>
           </div>
         </div>
@@ -266,29 +353,29 @@ export default function App() {
           </a>
 
           <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-5 text-sm font-semibold text-[#2C3236]">
-            <a href="#explainer" className="hover:text-[#0369A1] transition-colors">The Issue</a>
-            <a href="#declaration" className="hover:text-[#0369A1] transition-colors">The Declaration</a>
-            <a href="#monitor" className="hover:text-[#0369A1] transition-colors">Data & Monitor</a>
-            <a href="#publications" className="hover:text-[#0369A1] transition-colors">Resources</a>
-            <a href="#latest" className="hover:text-[#0369A1] transition-colors">Latest</a>
-            <a href="#about" className="hover:text-[#0369A1] transition-colors">About INEW</a>
+            <a href="#explainer" className="hover:text-[#0369A1] transition-colors">{t.nav.issue}</a>
+            <a href="#declaration" className="hover:text-[#0369A1] transition-colors">{t.nav.declaration}</a>
+            <a href="#monitor" className="hover:text-[#0369A1] transition-colors">{t.nav.monitor}</a>
+            <a href="#publications" className="hover:text-[#0369A1] transition-colors">{t.nav.resources}</a>
+            <a href="#latest" className="hover:text-[#0369A1] transition-colors">{t.nav.latest}</a>
+            <a href="#about" className="hover:text-[#0369A1] transition-colors">{t.nav.about}</a>
           </nav>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              aria-label="Search site"
+              aria-label={t.nav.search}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[#1C2124]/15 bg-white text-xs font-semibold text-[#1C2124] hover:bg-[#FFF6DC]"
             >
               <Search className="w-4 h-4" />
-              <span className="hidden sm:inline">Search</span>
+              <span className="hidden sm:inline">{t.nav.search}</span>
             </button>
             <a
               href="#take-action"
               className="px-3.5 py-2 rounded-lg bg-[#1C2124] text-white text-xs font-bold hover:bg-[#2C3236] transition-colors"
             >
-              Take Action
+              {t.nav.takeAction}
             </a>
           </div>
         </div>
@@ -302,55 +389,47 @@ export default function App() {
               <div className="lg:col-span-7">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF6DC] border border-[#FFD357] text-xs font-bold text-[#1C2124] mb-5">
                   <Globe className="w-3.5 h-3.5 text-[#0369A1]" />
-                  {siteRtl
-                    ? "معاينة دعم اللغة العربية (RTL) — حماية المدنيين من الأسلحة المتفجرة"
-                    : "From political commitment to global implementation"}
+                  {t.hero.badge}
                 </div>
 
-                <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[54px] font-semibold text-[#1C2124] leading-[1.1] tracking-tight">
-                  {siteRtl
-                    ? "عندما تُقصف المدن والبلدات، 90% من الضحايا هم من المدنيين."
-                    : "When towns and cities are bombed, 90% of those killed are civilians."}
+                <h1 className="font-editorial text-4xl sm:text-5xl lg:text-[54px] font-semibold text-[#1C2124] leading-[1.12] tracking-tight">
+                  {t.hero.headline}
                 </h1>
 
                 <p className="mt-5 text-base sm:text-lg text-[#2C3236] leading-relaxed max-w-2xl">
-                  Explosive weapons with{" "}
-                  <GlossaryTerm termKey="wide area effects" glossary={cmsState.glossary} /> destroy
-                  homes, hospitals, and water networks—creating{" "}
-                  <GlossaryTerm termKey="reverberating effects" glossary={cmsState.glossary} /> for
-                  years afterwards. Hover or focus any underlined term across the site for instant plain-language definitions.
+                  {t.hero.subtitle}{" "}
+                  <span className="inline-block text-sm text-[#4B5358]">
+                    (<GlossaryTerm termKey="wide area effects" glossary={cmsState.glossary} /> ·{" "}
+                    <GlossaryTerm termKey="reverberating effects" glossary={cmsState.glossary} />)
+                  </span>
                 </p>
 
                 <div className="mt-7 flex flex-wrap gap-3">
                   <a
                     href="#map"
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FFD357] text-[#1C2124] font-bold text-sm hover:bg-[#f6c43e] transition-colors shadow-xs"
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FFD357] text-[#1C2124] font-bold text-sm hover:bg-[#f6c43e] transition-colors shadow-xs card-3d"
                   >
-                    Explore Global Endorsement Map
+                    {t.hero.ctaMap}
                     <ArrowRight className="w-4 h-4" />
                   </a>
                   <button
                     type="button"
-                    onClick={() => setCmsOpen(true)}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-[#1C2124]/25 bg-white text-[#1C2124] font-bold text-sm hover:bg-[#FFF6DC] transition-colors"
+                    onClick={openPortalsOrLogin}
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-[#1C2124]/25 bg-white text-[#1C2124] font-bold text-sm hover:bg-[#FFF6DC] transition-colors card-3d"
                   >
-                    <PenSquare className="w-4 h-4 text-[#0369A1]" />
-                    Open Staff CMS Studio
+                    <LayoutGrid className="w-4 h-4 text-[#0369A1]" />
+                    {t.hero.ctaPortals}
                   </button>
                 </div>
               </div>
 
               {/* Instant Country Lookup Card */}
-              <div className="lg:col-span-5 bg-white rounded-2xl border border-[#1C2124]/15 p-6 shadow-sm">
+              <div className="lg:col-span-5 bg-white rounded-2xl border border-[#1C2124]/15 p-6 shadow-sm card-3d">
                 <div className="text-xs font-bold uppercase tracking-wider text-[#0369A1] mb-1">
-                  Instant Country Lookup (193 UN States)
+                  {t.hero.lookupKicker}
                 </div>
-                <h2 className="font-editorial text-2xl font-semibold text-[#1C2124]">
-                  Check your country's status
-                </h2>
-                <p className="text-xs text-[#4B5358] mt-1">
-                  Type a state to see Declaration endorsement, implementation steps, Monitor harm data, and active INEW members.
-                </p>
+                <h2 className="font-editorial text-2xl font-semibold text-[#1C2124]">{t.hero.lookupTitle}</h2>
+                <p className="text-xs text-[#4B5358] mt-1">{t.hero.lookupDesc}</p>
 
                 <form onSubmit={handleLookupSubmit} className="mt-4 flex gap-2">
                   <label htmlFor="country-lookup-input" className="sr-only">
@@ -370,7 +449,7 @@ export default function App() {
                         setLookupFallbackName(null);
                       }
                     }}
-                    placeholder="e.g. United Kingdom, Palestine, Poland..."
+                    placeholder={t.hero.lookupPlaceholder}
                     className="flex-1 rounded-xl border border-[#1C2124]/25 px-3.5 py-2.5 text-sm bg-[#FAF8F4] focus:bg-white"
                   />
                   <datalist id="inew-country-list">
@@ -382,11 +461,10 @@ export default function App() {
                     type="submit"
                     className="px-4 py-2.5 rounded-xl bg-[#1C2124] text-white text-xs font-bold hover:bg-[#2C3236]"
                   >
-                    Check
+                    {t.hero.lookupBtn}
                   </button>
                 </form>
 
-                {/* Quick sample pills */}
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {["United Kingdom", "Norway", "Palestine", "Poland", "Lebanon", "Ukraine"].map((sample) => (
                     <button
@@ -407,7 +485,6 @@ export default function App() {
                   ))}
                 </div>
 
-                {/* Live Result Box */}
                 <div className="mt-4 rounded-xl border border-[#1C2124]/12 bg-[#FAF8F4] p-4" aria-live="polite">
                   {lookupFallbackName ? (
                     <div>
@@ -415,7 +492,7 @@ export default function App() {
                         {lookupFallbackName} — Baseline UN State Profile
                       </div>
                       <p className="mt-1 text-xs text-[#4B5358]">
-                        In production, this lookup searches the full 193-state CMS dataset synced with UNODA and Explosive Weapons Monitor. Select one of the 42 preloaded states above or edit via Staff CMS Studio.
+                        In production, this lookup searches the full 193-state CMS dataset synced with UNODA and Explosive Weapons Monitor.
                       </p>
                     </div>
                   ) : (
@@ -457,49 +534,44 @@ export default function App() {
             </div>
 
             {/* LIVE MONITOR HEADLINE FIGURES STRIP */}
-            <div className="mt-12 rounded-2xl bg-[#1C2124] text-white p-6 sm:p-7">
+            <div className="mt-12 rounded-2xl bg-[#1C2124] text-white p-6 sm:p-7 card-3d">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-5 pb-3 border-b border-white/10">
                 <span className="text-xs font-bold uppercase tracking-wider text-[#FFD357]">
-                  Explosive Weapons Monitor · Live Headline Figures
+                  {t.hero.kpiHeader}
                 </span>
-                <span className="text-[11px] text-[#C6C8C9]">
-                  Automated scheduled sync (cached CMS fallback) · Demo prototype counters
-                </span>
+                <span className="text-[11px] text-[#C6C8C9]">{t.hero.kpiSync}</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div>
                   <div className="font-editorial text-4xl sm:text-5xl font-semibold text-[#FFD357]">
-                    24,800+
+                    {cmsState.monitorFigures.civiliansHarmed}
                   </div>
-                  <div className="mt-1 text-sm text-[#E5E7EB]">
-                    Civilians killed or injured in populated areas (sample Monitor period)
-                  </div>
+                  <div className="mt-1 text-sm text-[#E5E7EB]">{t.hero.kpiCivilians}</div>
                 </div>
                 <div>
                   <div className="font-editorial text-4xl sm:text-5xl font-semibold text-white">
                     {harmCountriesCount}
                   </div>
-                  <div className="mt-1 text-sm text-[#E5E7EB]">
-                    Countries & territories with recorded civilian harm
-                  </div>
+                  <div className="mt-1 text-sm text-[#E5E7EB]">{t.hero.kpiCountries}</div>
                 </div>
                 <div>
                   <div className="font-editorial text-4xl sm:text-5xl font-semibold text-[#38BDF8]" aria-live="polite">
                     {liveEndorsedTotal} / 193
                   </div>
-                  <div className="mt-1 text-sm text-[#E5E7EB]">
-                    States endorsing the Dublin Political Declaration (updates live via CMS Studio)
-                  </div>
+                  <div className="mt-1 text-sm text-[#E5E7EB]">{t.hero.kpiEndorsed}</div>
                 </div>
               </div>
             </div>
           </div>
         </section>
 
-        {/* INTERACTIVE WORLD MAP */}
+        {/* INTERACTIVE 3D GLOBE + 2D WORLD MAP + ACCESSIBLE TABLE */}
         <WorldMapSection
           countries={cmsState.countries}
           selectedCountryName={selectedCountry.name}
+          kickerText={t.sections.mapKicker}
+          headingText={t.sections.mapHeading}
+          descText={t.sections.mapDesc}
           onSelectCountry={(c) => {
             setSelectedCountry(c);
             setLookupInput(c.name);
@@ -512,65 +584,62 @@ export default function App() {
           }}
         />
 
-        {/* INTERACTIVE 3-LAYER STREET EXPLAINER */}
-        <CityExplainer />
+        {/* INTERACTIVE 3D ISOMETRIC STREET EXPLAINER */}
+        <CityExplainer
+          kickerText={t.sections.explainerKicker}
+          headingText={t.sections.explainerHeading}
+          descText={t.sections.explainerDesc}
+        />
 
-        {/* THE DECLARATION + 6 COMMITMENT AREAS + ARABIC RTL */}
+        {/* THE DECLARATION (7 LANGUAGES) + 6 COMMITMENT AREAS */}
         <section id="declaration" aria-labelledby="decl-heading" className="py-16 sm:py-20 bg-white border-t border-[#1C2124]/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
               <div className="max-w-3xl">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0369A1] mb-2">
-                  Official Languages (Including Arabic RTL) & 6 Commitment Areas
+                  {t.sections.declKicker}
                 </p>
                 <h2 id="decl-heading" className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1C2124] tracking-tight">
-                  The Declaration, by what it actually asks of you
+                  {t.sections.declHeading}
                 </h2>
               </div>
 
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Declaration language selector">
-                {(Object.keys(DECLARATION_LANGS) as Array<keyof typeof DECLARATION_LANGS>).map((code) => (
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Declaration 7-language switcher">
+                {(Object.keys(LOCALES) as LocaleCode[]).map((code) => (
                   <button
                     key={code}
                     type="button"
-                    aria-pressed={declLang === code}
-                    onClick={() => setDeclLang(code)}
+                    aria-pressed={locale === code}
+                    onClick={() => setLocale(code)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${
-                      declLang === code
+                      locale === code
                         ? "bg-[#1C2124] text-[#FFD357] border-[#1C2124]"
                         : "bg-[#FAF8F4] text-[#1C2124] border-[#1C2124]/15 hover:bg-[#FFF6DC]"
                     }`}
                   >
-                    {DECLARATION_LANGS[code].label}
+                    {LOCALES[code].nativeName}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Multilingual Declaration Text Box */}
-            <div
-              dir={activeDecl.dir}
-              className={`rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-6 sm:p-8 mb-10 ${
-                activeDecl.dir === "rtl" ? "font-arabic text-right" : ""
-              }`}
-            >
+            <div className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-6 sm:p-8 mb-10 card-3d">
               <h3 className="font-editorial text-xl sm:text-2xl font-semibold text-[#1C2124]">
-                {activeDecl.heading}
+                {t.declarationText.heading}
               </h3>
               <p className="mt-3 text-sm sm:text-base text-[#2C3236] leading-relaxed">
-                {activeDecl.plainSummary}
+                {t.declarationText.plainSummary}
               </p>
               <div className="mt-4 p-4 rounded-xl bg-white border-s-4 border-[#FFD357]">
                 <div className="text-xs font-bold text-[#0369A1] uppercase tracking-wider">
-                  {activeDecl.excerptTitle}
+                  {t.declarationText.excerptTitle}
                 </div>
                 <p className="mt-1 text-sm text-[#1C2124] italic leading-relaxed">
-                  {activeDecl.excerptBody}
+                  {t.declarationText.excerptBody}
                 </p>
               </div>
             </div>
 
-            {/* Six Commitment Area Cards (6-Step Annex A Template) */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {COMMITMENT_AREAS.map((area) => {
                 const expanded = openCommitment === area.id;
@@ -580,7 +649,7 @@ export default function App() {
                     className={`rounded-2xl border transition-all p-5 ${
                       expanded
                         ? "border-[#1C2124] bg-[#FFF6DC]/45 shadow-sm md:col-span-2 lg:col-span-3"
-                        : "border-[#1C2124]/15 bg-[#FAF8F4] hover:border-[#1C2124]/35"
+                        : "border-[#1C2124]/15 bg-[#FAF8F4] hover:border-[#1C2124]/35 card-3d"
                     }`}
                   >
                     <button
@@ -614,7 +683,7 @@ export default function App() {
                         <div className="bg-white rounded-xl p-4 border border-[#1C2124]/10">
                           <div className="font-bold text-[#0369A1] mb-1">3. What good implementation looks like</div>
                           <p className="text-[#2C3236] leading-relaxed">{area.goodImplementation}</p>
-                          <div className="font-bold text-[#0369A1] mt-3 mb-1">4. State examples & UNODA repository</div>
+                          <div className="font-bold text-[#0369A1] mt-3 mb-1">4. State examples &amp; UNODA repository</div>
                           <p className="text-[#2C3236] leading-relaxed">{area.stateExamples}</p>
                         </div>
                         <div className="bg-white rounded-xl p-4 border border-[#1C2124]/10">
@@ -638,14 +707,13 @@ export default function App() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-8">
               <div className="max-w-2xl">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#FFD357] mb-2">
-                  INEW's Research Initiative · Direct Bridge Without Content Duplication
+                  {t.sections.monitorKicker}
                 </p>
                 <h2 id="monitor-heading" className="font-editorial text-3xl sm:text-4xl font-semibold">
-                  Explosive Weapons Monitor
+                  {t.sections.monitorHeading}
                 </h2>
                 <p className="mt-2 text-sm sm:text-base text-[#C6C8C9] leading-relaxed">
-                  Bringing Monitor's civilian-harm evidence and INEW's advocacy together in front of the same reader while keeping canonical URLs on{" "}
-                  <span className="text-[#FFD357] font-semibold">explosiveweaponsmonitor.org</span>.
+                  {t.sections.monitorDesc}
                 </p>
               </div>
               <a
@@ -687,7 +755,7 @@ export default function App() {
                   href={card.href}
                   target="_blank"
                   rel="noreferrer"
-                  className="group rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 p-5 flex flex-col justify-between transition-colors"
+                  className="group rounded-2xl border border-white/15 bg-white/5 hover:bg-white/10 p-5 flex flex-col justify-between transition-colors card-3d"
                 >
                   <div>
                     <h3 className="font-editorial text-xl font-semibold text-white group-hover:text-[#FFD357] transition-colors">
@@ -710,10 +778,10 @@ export default function App() {
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0369A1] mb-1">
-                  Reverse-Chronological Unified Feed
+                  {t.sections.latestKicker}
                 </p>
                 <h2 id="latest-heading" className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1C2124]">
-                  One stream, everything in it
+                  {t.sections.latestHeading}
                 </h2>
               </div>
               <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter latest items">
@@ -775,10 +843,10 @@ export default function App() {
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0369A1] mb-1">
-                  Searchable Archive (INEW + Monitor + Members)
+                  {t.sections.pubsKicker}
                 </p>
                 <h2 id="pubs-heading" className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1C2124]">
-                  Publications library
+                  {t.sections.pubsHeading}
                 </h2>
               </div>
 
@@ -825,7 +893,7 @@ export default function App() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredPublications.map((pub) => (
-                <article key={pub.id} className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-5 flex flex-col justify-between">
+                <article key={pub.id} className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-5 flex flex-col justify-between card-3d">
                   <div>
                     <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
                       <span className="px-2 py-0.5 rounded bg-white border border-[#1C2124]/15 text-[#0369A1]">
@@ -863,10 +931,10 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
             <div className="lg:col-span-6">
               <h2 id="glossary-heading" className="font-editorial text-3xl font-semibold text-[#1C2124] mb-4">
-                Key terms (Glossary)
+                {t.sections.glossaryHeading}
               </h2>
               <p className="text-xs text-[#4B5358] mb-4">
-                Every term below automatically powers hover & keyboard definitions across articles and explainers. Try adding one in the Staff CMS Studio.
+                Every term below automatically powers hover &amp; keyboard definitions across articles and explainers.
               </p>
               <div className="space-y-3">
                 {cmsState.glossary.map((g) => (
@@ -883,7 +951,7 @@ export default function App() {
 
             <div className="lg:col-span-6">
               <h2 className="font-editorial text-3xl font-semibold text-[#1C2124] mb-4">
-                Frequently asked questions
+                {t.sections.faqHeading}
               </h2>
               <div className="space-y-3">
                 {FAQ_ITEMS.map((f, idx) => {
@@ -913,16 +981,15 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="max-w-2xl mb-8">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#0369A1] mb-1">
-                Contextual Campaigning
+                {t.sections.actionKicker}
               </p>
               <h2 id="action-heading" className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1C2124]">
-                Three things you can do
+                {t.sections.actionHeading}
               </h2>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Dynamic Parliamentary Appeal */}
-              <div className="lg:col-span-6 rounded-2xl border-2 border-[#1C2124] bg-[#FFF6DC]/50 p-6">
+              <div className="lg:col-span-6 rounded-2xl border-2 border-[#1C2124] bg-[#FFF6DC]/50 p-6 card-3d">
                 <span className="inline-block px-2.5 py-0.5 rounded bg-[#FFD357] text-[#1C2124] text-[11px] font-extrabold uppercase">
                   Dynamic Country Action
                 </span>
@@ -955,25 +1022,28 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Join INEW + Newsletter */}
               <div className="lg:col-span-6 grid grid-cols-1 gap-4">
-                <div className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-6">
-                  <h3 className="font-editorial text-2xl font-semibold text-[#1C2124]">Join INEW</h3>
+                <div className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-6 card-3d">
+                  <h3 className="font-editorial text-2xl font-semibold text-[#1C2124]">Join INEW / Partner Portal</h3>
                   <p className="mt-1.5 text-xs text-[#4B5358] leading-relaxed">
-                    Civil society organisations committed to stopping civilian harm from explosive weapons in populated areas can apply to join our network of ~50 global NGOs.
+                    Civil society organisations can apply to join INEW or test the Member NGO Partner Portal immediately via our demo registration flow.
                   </p>
-                  <a href="#about" className="mt-3 inline-block text-xs font-bold text-[#0369A1] hover:underline">
-                    Membership criteria & how to apply →
-                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setLoginOpen(true)}
+                    className="mt-3 text-xs font-bold text-[#0369A1] hover:underline"
+                  >
+                    Register demo Member NGO account →
+                  </button>
                 </div>
 
-                <div className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-6">
+                <div className="rounded-2xl border border-[#1C2124]/15 bg-[#FAF8F4] p-6 card-3d">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#0369A1] uppercase tracking-wider">
                     <Mail className="w-3.5 h-3.5" />
                     Newsletter (Mailchimp-Connected)
                   </div>
                   <h3 className="font-editorial text-xl font-semibold text-[#1C2124] mt-1">
-                    Stay updated on endorsements & Monitor bulletins
+                    Stay updated on endorsements &amp; Monitor bulletins
                   </h3>
                   {newsletterDone ? (
                     <p className="mt-3 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 p-3 rounded-lg">
@@ -1017,16 +1087,16 @@ export default function App() {
         <section id="about" aria-labelledby="about-heading" className="py-16 sm:py-20 bg-[#FAF8F4] border-t border-[#1C2124]/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <h2 id="about-heading" className="font-editorial text-3xl sm:text-4xl font-semibold text-[#1C2124] mb-8">
-              How we got here & Member organisations
+              {t.sections.aboutHeading}
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-12">
-              {HISTORY_TIMELINE.map((t) => (
-                <div key={t.year} className="rounded-xl border border-[#1C2124]/12 bg-white p-4">
-                  <div className="text-xs font-extrabold text-[#0369A1]">{t.year}</div>
-                  <h3 className="font-bold text-sm text-[#1C2124] mt-1">{t.title}</h3>
-                  <p className="mt-1.5 text-[11px] text-[#4B5358] leading-relaxed">{t.body}</p>
-                  <div className="mt-2 text-[10px] font-bold text-[#1C2124]">◆ {t.role}</div>
+              {HISTORY_TIMELINE.map((item) => (
+                <div key={item.year} className="rounded-xl border border-[#1C2124]/12 bg-white p-4 card-3d">
+                  <div className="text-xs font-extrabold text-[#0369A1]">{item.year}</div>
+                  <h3 className="font-bold text-sm text-[#1C2124] mt-1">{item.title}</h3>
+                  <p className="mt-1.5 text-[11px] text-[#4B5358] leading-relaxed">{item.body}</p>
+                  <div className="mt-2 text-[10px] font-bold text-[#1C2124]">◆ {item.role}</div>
                 </div>
               ))}
             </div>
@@ -1052,7 +1122,7 @@ export default function App() {
                   href={m.website}
                   target="_blank"
                   rel="noreferrer"
-                  className="rounded-xl border border-[#1C2124]/12 bg-white p-4 hover:border-[#0369A1] transition-colors"
+                  className="rounded-xl border border-[#1C2124]/12 bg-white p-4 hover:border-[#0369A1] transition-colors card-3d"
                 >
                   <div className="font-bold text-sm text-[#1C2124]">{m.name}</div>
                   <div className="text-[11px] text-[#0369A1] font-semibold mt-0.5">
@@ -1074,18 +1144,18 @@ export default function App() {
               International Network on Explosive Weapons (INEW)
             </div>
             <p className="mt-2 leading-relaxed">
-              Hosted by Article 36 (UK Company No. 07755941). Interactive Concept Prototype engineered for the 2026–2027 website tender by{" "}
+              Hosted by Article 36 (UK Company No. 07755941). Interactive 7-Language 3D Concept Prototype engineered for the 2026–2027 website tender by{" "}
               <strong className="text-[#FFD357]">Husam Jad</strong> (husam.jad@outlook.com).
             </p>
             <div className="mt-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white/10 text-[11px] text-white">
               <ShieldCheck className="w-3.5 h-3.5 text-[#38BDF8]" />
-              WCAG 2.2 AA · UK/EU GDPR · Privacy-Respecting Analytics · 100% Renewable Hosting
+              7 Languages (RTL) · WCAG 2.2 AA · UK/EU GDPR · 100% Renewable Hosting
             </div>
           </div>
 
           <div className="flex flex-wrap gap-6 font-semibold text-white">
             <a href="#about" className="hover:text-[#FFD357]">Jobs</a>
-            <a href="#footer" className="hover:text-[#FFD357]">Privacy & GDPR</a>
+            <a href="#footer" className="hover:text-[#FFD357]">Privacy &amp; GDPR</a>
             <a href="#footer" className="hover:text-[#FFD357]">Accessibility Statement (WCAG 2.2 AA)</a>
             <a href="https://podcast.inew.org" target="_blank" rel="noreferrer" className="hover:text-[#FFD357]">
               Podcast
@@ -1095,7 +1165,7 @@ export default function App() {
         </div>
       </footer>
 
-      {/* LIGHTWEIGHT GDPR COOKIE CONSENT BANNER */}
+      {/* GDPR COOKIE CONSENT */}
       {!cookieDismissed && (
         <div
           role="region"
@@ -1104,7 +1174,7 @@ export default function App() {
         >
           <div className="font-bold text-[#FFD357] mb-1">Privacy-first analytics (UK/EU GDPR)</div>
           <p className="text-[#D1D5DB] leading-relaxed">
-            This platform uses cookieless analytics by default. Essential storage only remembers your Staff CMS Studio edits during testing.
+            This platform uses cookieless analytics by default. Essential storage only remembers your Portal edits during testing.
           </p>
           <div className="mt-3 flex gap-2">
             <button
@@ -1173,33 +1243,81 @@ export default function App() {
         </div>
       )}
 
-      {/* ZERO-CODE STAFF CMS STUDIO DRAWER */}
-      <CmsStudioDrawer
-        open={cmsOpen}
-        onClose={() => setCmsOpen(false)}
-        countries={cmsState.countries}
-        onSaveCountry={handleSaveCountry}
-        onPublishLatest={(item) =>
-          setCmsState((prev) => ({ ...prev, latest: [item, ...prev.latest] }))
-        }
-        onAddMember={(member) =>
-          setCmsState((prev) => ({ ...prev, members: [member, ...prev.members] }))
-        }
-        onAddGlossary={(entry) =>
-          setCmsState((prev) => ({ ...prev, glossary: [entry, ...prev.glossary] }))
-        }
-        onResetDemo={() => {
-          const fresh: StoredState = {
-            countries: INITIAL_COUNTRIES,
-            latest: INITIAL_LATEST,
-            members: INITIAL_MEMBERS,
-            glossary: INITIAL_GLOSSARY,
-          };
-          setCmsState(fresh);
-          setSelectedCountry(INITIAL_COUNTRIES[2]);
-          setLookupInput("United Kingdom");
+      {/* DEMO LOGIN & REGISTRATION GATE */}
+      <PortalLoginModal
+        open={loginOpen}
+        onClose={() => setLoginOpen(false)}
+        onLoginSuccess={(u) => {
+          setCurrentUser(u);
+          setLoginOpen(false);
+          setPortalOpen(true);
+          setCmsState((prev) => ({
+            ...prev,
+            auditLog: [
+              {
+                id: `aud-${Date.now()}`,
+                timestamp: new Date().toISOString().slice(0, 16).replace("T", " "),
+                actor: u.name,
+                role: u.role,
+                action: `Signed into ${u.roleLabel}`,
+              },
+              ...prev.auditLog,
+            ],
+          }));
         }}
       />
+
+      {/* 4-ROLE CONTROL PORTALS WORKSPACE */}
+      {currentUser && (
+        <ControlPortalModal
+          open={portalOpen}
+          onClose={() => setPortalOpen(false)}
+          currentUser={currentUser}
+          onSwitchUser={(u) => setCurrentUser(u)}
+          onSignOut={() => {
+            setPortalOpen(false);
+            setCurrentUser(null);
+          }}
+          countries={cmsState.countries}
+          onSaveCountry={handleSaveCountry}
+          monitorFigures={cmsState.monitorFigures}
+          onUpdateMonitorFigures={(next) =>
+            setCmsState((prev) => ({
+              ...prev,
+              monitorFigures: next,
+              auditLog: appendAudit(prev, `Updated Monitor KPIs: ${next.civiliansHarmed} / ${next.countriesWithHarm} countries`),
+            }))
+          }
+          onPublishLatest={(item) =>
+            setCmsState((prev) => ({
+              ...prev,
+              latest: [item, ...prev.latest],
+              auditLog: appendAudit(prev, `Published ${item.kind}: ${item.title}`),
+            }))
+          }
+          onAddMember={(member) =>
+            setCmsState((prev) => ({
+              ...prev,
+              members: [member, ...prev.members],
+              auditLog: appendAudit(prev, `Added member organisation: ${member.name}`),
+            }))
+          }
+          onAddGlossary={(entry) =>
+            setCmsState((prev) => ({
+              ...prev,
+              glossary: [entry, ...prev.glossary],
+              auditLog: appendAudit(prev, `Added glossary term: ${entry.term}`),
+            }))
+          }
+          auditLog={cmsState.auditLog}
+          onExportJson={handleExportJson}
+          onResetDemo={() => {
+            setCmsState(DEFAULT_STATE);
+            setSelectedCountry(INITIAL_COUNTRIES[2]);
+            setLookupInput("United Kingdom");
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -21,9 +21,54 @@ html {
   color: #1C2124;
 }
 
+/* Subtle 3D interactive depth utilities */
+.card-3d {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease;
+  transform-style: preserve-3d;
+}
+
+.card-3d:hover {
+  transform: perspective(900px) translateY(-4px) rotateX(1.5deg);
+  box-shadow: 0 14px 28px -10px rgba(28, 33, 36, 0.16);
+}
+
+.iso-stage-wrapper {
+  perspective: 1200px;
+}
+
+.iso-stage-3d {
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.55s ease;
+  box-shadow: 0 24px 44px -16px rgba(0, 0, 0, 0.55);
+}
+
+.globe-halo {
+  filter: drop-shadow(0 18px 34px rgba(3, 105, 161, 0.22));
+}
+
+@keyframes floatPin {
+  0%, 100% {
+    transform: translate(-50%, -50%) translateY(0px);
+  }
+  50% {
+    transform: translate(-50%, -50%) translateY(-4px);
+  }
+}
+
+.pin-float {
+  animation: floatPin 2.8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+  .card-3d:hover,
+  .iso-stage-3d {
+    transform: none !important;
+  }
+  .pin-float {
+    animation: none !important;
   }
   *,
   *::before,
