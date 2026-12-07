@@ -1,15 +1,22 @@
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { WorldMapSection } from "../../components/interactive/WorldMapSection";
 
 export function MapPage() {
   const { pack } = useI18n();
   const { navigate } = useRouter();
+  const pageOverride = usePageOverride("/map");
 
   return (
     <div className="bg-[#FAF8F4]">
-      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pt-6 sm:px-6 lg:px-8 space-y-3">
+        {pageOverride?.noticeBanner && (
+          <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+            {pageOverride.noticeBanner}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
@@ -21,7 +28,7 @@ export function MapPage() {
           </button>
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-[#FFF6DC] border border-[#FFD357] px-3 py-1 text-xs font-bold text-[#1C2124]">
-              <bdi dir="ltr">/map</bdi> · {pack.map.standaloneTitle}
+              <bdi dir="ltr">/map</bdi> · {pageOverride?.heading || pack.map.standaloneTitle}
             </span>
             <button
               type="button"

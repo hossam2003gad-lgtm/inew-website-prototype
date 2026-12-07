@@ -5,12 +5,14 @@ import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
 import { CityExplainer } from "../../components/interactive/CityExplainer";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { EmptyState, GlossaryRichText } from "../../components/ui";
 
 export function IssuePage() {
   const { cmsState, publishedCaseStudies } = useCms();
   const { locale, pack } = useI18n();
   const { navigate } = useRouter();
+  const pageOverride = usePageOverride("/issue");
 
   const [glossaryQuery, setGlossaryQuery] = useState("");
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
@@ -57,16 +59,21 @@ export function IssuePage() {
       {/* Core Readable EWIPA Explainer */}
       <section className="py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          {pageOverride?.noticeBanner && (
+            <div className="mb-6 rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+              {pageOverride.noticeBanner}
+            </div>
+          )}
           <div className="max-w-3xl">
             <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-              {pack.issue.kicker}
+              {pageOverride?.kicker || pack.issue.kicker}
             </p>
             <h1 className="mt-2 font-editorial text-4xl sm:text-5xl font-bold text-[#1C2124]">
-              {pack.issue.heading}
+              {pageOverride?.heading || pack.issue.heading}
             </h1>
             <p className="mt-3 text-base sm:text-lg text-[#2C3236] leading-relaxed">
               <GlossaryRichText
-                text={pack.issue.intro}
+                text={pageOverride?.intro || pack.issue.intro}
                 glossary={cmsState.glossary}
                 locale={locale}
                 tooltipPrefix={pack.common.glossaryTooltipPrefix}

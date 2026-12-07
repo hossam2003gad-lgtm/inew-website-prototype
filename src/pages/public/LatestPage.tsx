@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { ArrowUpRight, ExternalLink, Languages, MessageSquare } from "lucide-react";
-import { SOCIAL_ACCOUNTS } from "../../data/latestAndSocial";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
 import type { LatestKind, SocialPlatform } from "../../types/cms";
 import { formatDisplayDate } from "../../utils/date";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { EmptyState } from "../../components/ui";
 
 const LATEST_KINDS: ("All" | LatestKind)[] = [
@@ -32,9 +32,11 @@ const SOCIAL_PLATFORMS: ("All" | SocialPlatform)[] = [
 ];
 
 export function LatestPage() {
-  const { publishedLatest, publishedSocialPosts } = useCms();
+  const { cmsState, publishedLatest, publishedSocialPosts } = useCms();
   const { locale, pack } = useI18n();
   const { navigate } = useRouter();
+  const pageOverride = usePageOverride("/latest");
+  const socialAccounts = cmsState.socialAccounts;
 
   const [kindFilter, setKindFilter] = useState<"All" | LatestKind>("All");
   const [platformFilter, setPlatformFilter] = useState<"All" | SocialPlatform>("All");
@@ -58,15 +60,20 @@ export function LatestPage() {
       {/* Unified Latest Stream */}
       <section className="py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
+          {pageOverride?.noticeBanner && (
+            <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+              {pageOverride.noticeBanner}
+            </div>
+          )}
           <div className="max-w-3xl">
             <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-              {pack.latest.kicker}
+              {pageOverride?.kicker || pack.latest.kicker}
             </p>
             <h1 className="mt-2 font-editorial text-4xl sm:text-5xl font-bold text-[#1C2124]">
-              {pack.latest.heading}
+              {pageOverride?.heading || pack.latest.heading}
             </h1>
             <p className="mt-2 text-base text-[#4B5358] leading-relaxed">
-              {pack.latest.desc}
+              {pageOverride?.intro || pack.latest.desc}
             </p>
           </div>
 
@@ -183,7 +190,7 @@ export function LatestPage() {
               {pack.latest.officialChannelsHeading}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-              {SOCIAL_ACCOUNTS.map((acc) => (
+              {socialAccounts.map((acc) => (
                 <a
                   key={acc.id}
                   href={acc.url}
@@ -260,7 +267,7 @@ export function LatestPage() {
                     : "Facebook restricts unauthenticated feed scraping. Visit INEW's verified Facebook page directly below, or switch back to view cached Bluesky, X, Mailchimp, and Website updates."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  {SOCIAL_ACCOUNTS.filter((a) => a.platform === platformFilter).map((acc) => (
+                  {socialAccounts.filter((a) => a.platform === platformFilter).map((acc) => (
                     <a
                       key={acc.id}
                       href={acc.url}

@@ -3,15 +3,16 @@ import { geoNaturalEarth1, geoPath, type GeoPermissibleObjects } from "d3-geo";
 import { feature } from "topojson-client";
 import worldAtlas from "world-atlas/countries-110m.json";
 import { ExternalLink, Globe, List, Search } from "lucide-react";
-import { HISTORY_TIMELINE } from "../../data/countries";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import type { MemberOrg } from "../../types/cms";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { EmptyState, Select } from "../../components/ui";
 
 export function AboutPage() {
-  const { publishedMembers, endorsedCountriesCount } = useCms();
+  const { cmsState, publishedMembers, endorsedCountriesCount } = useCms();
   const { pack } = useI18n();
+  const pageOverride = usePageOverride("/about");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [regionFilter, setRegionFilter] = useState("all");
@@ -64,16 +65,23 @@ export function AboutPage() {
     <div className="bg-[#FAF8F4]">
       {/* Intro & Governance */}
       <section className="py-12 sm:py-16">
+        {pageOverride?.noticeBanner && (
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 mb-6">
+            <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+              {pageOverride.noticeBanner}
+            </div>
+          </div>
+        )}
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           <div className="lg:col-span-7 space-y-4">
             <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-              {pack.about.kicker}
+              {pageOverride?.kicker || pack.about.kicker}
             </p>
             <h1 className="font-editorial text-4xl sm:text-5xl font-bold text-[#1C2124]">
-              {pack.about.heading}
+              {pageOverride?.heading || pack.about.heading}
             </h1>
             <p className="text-base sm:text-lg text-[#2C3236] leading-relaxed">
-              {pack.about.intro}
+              {pageOverride?.intro || pack.about.intro}
             </p>
           </div>
           <aside className="lg:col-span-5 rounded-2xl border border-[#1C2124]/15 bg-[#1C2124] p-6 text-white space-y-3">
@@ -130,7 +138,7 @@ export function AboutPage() {
               {pack.about.timelineHeading}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              {HISTORY_TIMELINE.map((m) => (
+              {cmsState.historyMilestones.map((m) => (
                 <article
                   key={m.year}
                   className="rounded-2xl border border-[#1C2124]/12 bg-[#FAF8F4] p-4"

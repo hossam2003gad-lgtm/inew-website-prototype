@@ -7,8 +7,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { INITIAL_COUNTRIES } from "../data/countries";
+import { HISTORY_TIMELINE, INITIAL_COUNTRIES } from "../data/countries";
 import {
+  COMMITMENT_AREAS,
+  CONFERENCES,
   INITIAL_CASE_STUDIES,
   INITIAL_GLOSSARY,
   INITIAL_SIGNATORIES,
@@ -17,6 +19,7 @@ import {
   INITIAL_LATEST,
   INITIAL_MONITOR_FIGURES,
   INITIAL_SOCIAL_POSTS,
+  SOCIAL_ACCOUNTS,
 } from "../data/latestAndSocial";
 import { INITIAL_MEMBERS } from "../data/members";
 import {
@@ -28,6 +31,7 @@ import {
 } from "../data/navigation";
 import { DEFAULT_AI_SETTINGS, DEFAULT_KNOWLEDGE_DOCS } from "../data/inewKnowledgeDocs";
 import { INITIAL_PUBLICATIONS } from "../data/publications";
+import { DEFAULT_CUSTOM_PAGES, DEFAULT_SITE_CONFIG } from "../data/siteControlDefaults";
 import type { PortalCapability } from "../types/auth";
 import type {
   AiProviderConfig,
@@ -35,17 +39,24 @@ import type {
   AuditEntry,
   CaseStudyItem,
   CmsState,
+  CommitmentArea,
+  ConferenceItem,
   CountryRecord,
+  CustomPageItem,
   GlossaryEntry,
   HeroBannerConfig,
+  HistoryMilestone,
   KnowledgeDoc,
   LatestItem,
   MemberOrg,
   MonitorFigures,
   NavMenuGroup,
+  PageContentOverride,
   ParliamentarySignatory,
   PublicationItem,
+  SiteGlobalConfig,
   SiteSectionConfig,
+  SocialAccount,
   SocialPost,
   TopBarLink,
   WorkflowStatus,
@@ -136,6 +147,20 @@ interface CmsContextValue {
   updateSiteSections: (sections: SiteSectionConfig[]) => boolean;
   updateAnnouncementBanner: (banner: AnnouncementBannerConfig) => boolean;
   updateHeroConfig: (hero: HeroBannerConfig) => boolean;
+  updateSiteConfig: (patch: Partial<SiteGlobalConfig>) => boolean;
+  resetSiteTheme: () => boolean;
+  upsertSocialAccount: (acc: SocialAccount) => boolean;
+  deleteSocialAccount: (id: string) => boolean;
+  upsertCommitmentArea: (area: CommitmentArea) => boolean;
+  deleteCommitmentArea: (id: string) => boolean;
+  upsertConference: (conf: ConferenceItem) => boolean;
+  deleteConference: (id: string) => boolean;
+  upsertHistoryMilestone: (item: HistoryMilestone, index?: number) => boolean;
+  deleteHistoryMilestone: (index: number) => boolean;
+  updatePageOverride: (route: string, override: PageContentOverride) => boolean;
+  clearPageOverride: (route: string) => boolean;
+  upsertCustomPage: (page: CustomPageItem) => boolean;
+  deleteCustomPage: (id: string) => boolean;
   exportJsonBackup: () => void;
   importJsonState: (rawJson: string) => boolean;
   resetDemoData: () => boolean;
@@ -160,6 +185,13 @@ function createDefaultState(): CmsState {
     siteSections: DEFAULT_SITE_SECTIONS,
     announcementBanner: DEFAULT_ANNOUNCEMENT_BANNER,
     heroConfig: DEFAULT_HERO_CONFIG,
+    siteConfig: DEFAULT_SITE_CONFIG,
+    socialAccounts: SOCIAL_ACCOUNTS,
+    commitmentAreas: COMMITMENT_AREAS,
+    conferences: CONFERENCES,
+    historyMilestones: HISTORY_TIMELINE,
+    pageOverrides: {},
+    customPages: DEFAULT_CUSTOM_PAGES,
     knowledgeFiles: DEFAULT_KNOWLEDGE_DOCS,
     aiSettings: DEFAULT_AI_SETTINGS,
     auditLog: [
@@ -198,6 +230,25 @@ function loadInitialState(): CmsState {
       siteSections: parsed.siteSections?.length
         ? parsed.siteSections
         : defaults.siteSections,
+      siteConfig: parsed.siteConfig
+        ? { ...defaults.siteConfig, ...parsed.siteConfig }
+        : defaults.siteConfig,
+      socialAccounts: parsed.socialAccounts?.length
+        ? parsed.socialAccounts
+        : defaults.socialAccounts,
+      commitmentAreas: parsed.commitmentAreas?.length
+        ? parsed.commitmentAreas
+        : defaults.commitmentAreas,
+      conferences: parsed.conferences?.length
+        ? parsed.conferences
+        : defaults.conferences,
+      historyMilestones: parsed.historyMilestones?.length
+        ? parsed.historyMilestones
+        : defaults.historyMilestones,
+      pageOverrides: parsed.pageOverrides ?? defaults.pageOverrides,
+      customPages: parsed.customPages?.length
+        ? parsed.customPages
+        : defaults.customPages,
       knowledgeFiles: parsed.knowledgeFiles?.length
         ? parsed.knowledgeFiles
         : defaults.knowledgeFiles,
@@ -225,6 +276,17 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       // Ignore quota errors
     }
   }, [cmsState]);
+
+  // Apply live theme CSS variables across the entire application
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const root = document.documentElement.style;
+    const cfg = cmsState.siteConfig;
+    if (cfg?.themeAccentGold) root.setProperty("--color-yellow", cfg.themeAccentGold);
+    if (cfg?.themeBrandSky) root.setProperty("--color-sky-accent", cfg.themeBrandSky);
+    if (cfg?.themeSurfacePaper) root.setProperty("--color-paper", cfg.themeSurfacePaper);
+    if (cfg?.themeInk) root.setProperty("--color-ink", cfg.themeInk);
+  }, [cmsState.siteConfig]);
 
   const requireCap = useCallback(
     (cap: PortalCapability, actionLabel: string): boolean => {
@@ -1128,6 +1190,328 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     [requireCap, pushToast, user]
   );
 
+  const updateSiteConfig = useCallback(
+    (patch: Partial<SiteGlobalConfig>): boolean => {
+      if (!requireCap("manage_sections", "update global site configuration")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        siteConfig: { ...prev.siteConfig, ...patch },
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "site_config",
+          action: "update",
+          summary: "Updated global site identity, theme palette, or feature switches.",
+        }),
+      }));
+      pushToast({ variant: "success", title: "Global site settings updated" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const resetSiteTheme = useCallback((): boolean => {
+    if (!requireCap("manage_sections", "reset site palette")) return false;
+    setCmsState((prev) => ({
+      ...prev,
+      siteConfig: {
+        ...prev.siteConfig,
+        themeAccentGold: DEFAULT_SITE_CONFIG.themeAccentGold,
+        themeBrandSky: DEFAULT_SITE_CONFIG.themeBrandSky,
+        themeSurfacePaper: DEFAULT_SITE_CONFIG.themeSurfacePaper,
+        themeInk: DEFAULT_SITE_CONFIG.themeInk,
+      },
+      lastUpdatedAt: new Date().toISOString(),
+      auditLog: appendAudit(prev, {
+        entityType: "site_config",
+        action: "reset",
+        summary: "Restored official INEW brand color palette.",
+      }),
+    }));
+    pushToast({ variant: "info", title: "Official INEW palette restored" });
+    return true;
+  }, [requireCap, pushToast, user]);
+
+  const upsertSocialAccount = useCallback(
+    (acc: SocialAccount): boolean => {
+      if (!requireCap("manage_sections", "edit social channels")) return false;
+      setCmsState((prev) => {
+        const exists = prev.socialAccounts.some((s) => s.id === acc.id);
+        return {
+          ...prev,
+          socialAccounts: exists
+            ? prev.socialAccounts.map((s) => (s.id === acc.id ? acc : s))
+            : [acc, ...prev.socialAccounts],
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "social_account",
+            entityId: acc.id,
+            action: exists ? "update" : "create",
+            summary: `${exists ? "Updated" : "Added"} ${acc.org} ${acc.platform} (${acc.handle}).`,
+          }),
+        };
+      });
+      pushToast({ variant: "success", title: "Social channel saved" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const deleteSocialAccount = useCallback(
+    (id: string): boolean => {
+      if (!requireCap("manage_sections", "delete social channel")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        socialAccounts: prev.socialAccounts.filter((s) => s.id !== id),
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "social_account",
+          entityId: id,
+          action: "delete",
+          summary: `Removed social channel ${id}.`,
+        }),
+      }));
+      pushToast({ variant: "info", title: "Social channel deleted" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const upsertCommitmentArea = useCallback(
+    (area: CommitmentArea): boolean => {
+      if (!requireCap("manage_sections", "edit Declaration commitment areas")) return false;
+      setCmsState((prev) => {
+        const exists = prev.commitmentAreas.some((a) => a.id === area.id);
+        return {
+          ...prev,
+          commitmentAreas: exists
+            ? prev.commitmentAreas.map((a) => (a.id === area.id ? area : a))
+            : [...prev.commitmentAreas, area],
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "declaration",
+            entityId: area.id,
+            action: exists ? "update" : "create",
+            summary: `${exists ? "Updated" : "Added"} Commitment Area ${area.number}: ${area.title}.`,
+          }),
+        };
+      });
+      pushToast({ variant: "success", title: "Commitment Area saved" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const deleteCommitmentArea = useCallback(
+    (id: string): boolean => {
+      if (!requireCap("manage_sections", "delete commitment area")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        commitmentAreas: prev.commitmentAreas.filter((a) => a.id !== id),
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "declaration",
+          entityId: id,
+          action: "delete",
+          summary: `Deleted Commitment Area ${id}.`,
+        }),
+      }));
+      pushToast({ variant: "info", title: "Commitment Area removed" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const upsertConference = useCallback(
+    (conf: ConferenceItem): boolean => {
+      if (!requireCap("manage_sections", "edit Declaration conferences")) return false;
+      setCmsState((prev) => {
+        const exists = prev.conferences.some((c) => c.id === conf.id);
+        return {
+          ...prev,
+          conferences: exists
+            ? prev.conferences.map((c) => (c.id === conf.id ? conf : c))
+            : [conf, ...prev.conferences],
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "conference",
+            entityId: conf.id,
+            action: exists ? "update" : "create",
+            summary: `${exists ? "Updated" : "Added"} Conference: ${conf.title}.`,
+          }),
+        };
+      });
+      pushToast({ variant: "success", title: "Conference saved" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const deleteConference = useCallback(
+    (id: string): boolean => {
+      if (!requireCap("manage_sections", "delete conference")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        conferences: prev.conferences.filter((c) => c.id !== id),
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "conference",
+          entityId: id,
+          action: "delete",
+          summary: `Deleted conference ${id}.`,
+        }),
+      }));
+      pushToast({ variant: "info", title: "Conference deleted" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const upsertHistoryMilestone = useCallback(
+    (item: HistoryMilestone, index?: number): boolean => {
+      if (!requireCap("manage_sections", "edit history timeline")) return false;
+      setCmsState((prev) => {
+        const list = [...prev.historyMilestones];
+        if (typeof index === "number" && index >= 0 && index < list.length) {
+          list[index] = item;
+        } else {
+          list.push(item);
+        }
+        return {
+          ...prev,
+          historyMilestones: list,
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "history",
+            action: typeof index === "number" ? "update" : "create",
+            summary: `${typeof index === "number" ? "Updated" : "Added"} milestone (${item.year}): ${item.title}.`,
+          }),
+        };
+      });
+      pushToast({ variant: "success", title: "Timeline milestone saved" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const deleteHistoryMilestone = useCallback(
+    (index: number): boolean => {
+      if (!requireCap("manage_sections", "delete history milestone")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        historyMilestones: prev.historyMilestones.filter((_, idx) => idx !== index),
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "history",
+          action: "delete",
+          summary: `Removed timeline milestone #${index + 1}.`,
+        }),
+      }));
+      pushToast({ variant: "info", title: "Timeline milestone deleted" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const updatePageOverride = useCallback(
+    (route: string, override: PageContentOverride): boolean => {
+      if (!requireCap("manage_sections", "customize public page content")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        pageOverrides: { ...prev.pageOverrides, [route]: { ...override, route } },
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "page_content",
+          entityId: route,
+          action: "update",
+          summary: `Customized live header & banner content on ${route}.`,
+        }),
+      }));
+      pushToast({ variant: "success", title: `Page ${route} updated live` });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const clearPageOverride = useCallback(
+    (route: string): boolean => {
+      if (!requireCap("manage_sections", "reset page override")) return false;
+      setCmsState((prev) => {
+        const next = { ...prev.pageOverrides };
+        delete next[route];
+        return {
+          ...prev,
+          pageOverrides: next,
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "page_content",
+            entityId: route,
+            action: "reset",
+            summary: `Restored default copy on ${route}.`,
+          }),
+        };
+      });
+      pushToast({ variant: "info", title: `Restored defaults for ${route}` });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const upsertCustomPage = useCallback(
+    (page: CustomPageItem): boolean => {
+      if (!requireCap("manage_sections", "create or edit custom pages")) return false;
+      const cleanSlug = page.slug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, "-")
+        .replace(/^-+|-+$/g, "");
+      if (!cleanSlug) return false;
+      const normalized: CustomPageItem = {
+        ...page,
+        slug: cleanSlug,
+        updatedAt: new Date().toISOString().slice(0, 10),
+      };
+      setCmsState((prev) => {
+        const exists = prev.customPages.some((p) => p.id === normalized.id);
+        return {
+          ...prev,
+          customPages: exists
+            ? prev.customPages.map((p) => (p.id === normalized.id ? normalized : p))
+            : [normalized, ...prev.customPages],
+          lastUpdatedAt: new Date().toISOString(),
+          auditLog: appendAudit(prev, {
+            entityType: "custom_page",
+            entityId: normalized.slug,
+            action: exists ? "update" : "create",
+            summary: `${exists ? "Updated" : "Created"} custom page /p/${normalized.slug} (${normalized.status}).`,
+          }),
+        };
+      });
+      pushToast({ variant: "success", title: `Custom page /p/${cleanSlug} saved` });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
+  const deleteCustomPage = useCallback(
+    (id: string): boolean => {
+      if (!requireCap("manage_sections", "delete custom page")) return false;
+      setCmsState((prev) => ({
+        ...prev,
+        customPages: prev.customPages.filter((p) => p.id !== id),
+        lastUpdatedAt: new Date().toISOString(),
+        auditLog: appendAudit(prev, {
+          entityType: "custom_page",
+          entityId: id,
+          action: "delete",
+          summary: `Deleted custom page ${id}.`,
+        }),
+      }));
+      pushToast({ variant: "info", title: "Custom page deleted" });
+      return true;
+    },
+    [requireCap, pushToast, user]
+  );
+
   const exportJsonBackup = useCallback(() => {
     if (!requireCap("export_import", "export Article 36 CMS backup")) return;
     const sanitized: CmsState = {
@@ -1303,6 +1687,20 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       updateSiteSections,
       updateAnnouncementBanner,
       updateHeroConfig,
+      updateSiteConfig,
+      resetSiteTheme,
+      upsertSocialAccount,
+      deleteSocialAccount,
+      upsertCommitmentArea,
+      deleteCommitmentArea,
+      upsertConference,
+      deleteConference,
+      upsertHistoryMilestone,
+      deleteHistoryMilestone,
+      updatePageOverride,
+      clearPageOverride,
+      upsertCustomPage,
+      deleteCustomPage,
       exportJsonBackup,
       importJsonState,
       resetDemoData,
@@ -1341,6 +1739,20 @@ export function CmsProvider({ children }: { children: ReactNode }) {
       updateSiteSections,
       updateAnnouncementBanner,
       updateHeroConfig,
+      updateSiteConfig,
+      resetSiteTheme,
+      upsertSocialAccount,
+      deleteSocialAccount,
+      upsertCommitmentArea,
+      deleteCommitmentArea,
+      upsertConference,
+      deleteConference,
+      upsertHistoryMilestone,
+      deleteHistoryMilestone,
+      updatePageOverride,
+      clearPageOverride,
+      upsertCustomPage,
+      deleteCustomPage,
       exportJsonBackup,
       importJsonState,
       resetDemoData,

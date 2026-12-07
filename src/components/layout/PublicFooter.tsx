@@ -1,17 +1,21 @@
 import { ArrowUpRight, Mail, Radio } from "lucide-react";
-import { SOCIAL_ACCOUNTS } from "../../data/latestAndSocial";
+import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
 import { InewStarburstMark } from "./PublicHeader";
 
 export function PublicFooter() {
-  const { pack } = useI18n();
+  const { cmsState } = useCms();
+  const { pack, resolveText } = useI18n();
   const { navigate } = useRouter();
 
-  const inewSocials = SOCIAL_ACCOUNTS.filter(
+  const siteConfig = cmsState.siteConfig;
+  const accounts = cmsState.socialAccounts;
+  const inewSocials = accounts.filter(
     (s) => s.org === "INEW" && s.platform !== "Email"
   );
-  const ewmSocials = SOCIAL_ACCOUNTS.filter((s) => s.org === "EWM");
+  const ewmSocials = accounts.filter((s) => s.org === "EWM");
+  const customPages = cmsState.customPages.filter((p) => p.status === "published");
 
   const linkBtn = (label: string, to: string) => (
     <a
@@ -39,26 +43,26 @@ export function PublicFooter() {
               <InewStarburstMark className="h-10 w-10 shrink-0" />
               <div>
                 <div className="font-editorial text-2xl font-bold text-white">
-                  {pack.meta.siteTitle}
+                  {resolveText(siteConfig?.siteTitle) || pack.meta.siteTitle}
                 </div>
                 <div className="text-xs text-[#FFD357] font-medium">
-                  {pack.meta.tagline}
+                  {resolveText(siteConfig?.tagline) || pack.meta.tagline}
                 </div>
               </div>
             </div>
             <p className="text-sm text-[#D1D5DB] leading-relaxed max-w-sm">
-              {pack.common.footer.hostedBy}
+              {resolveText(siteConfig?.footerHostedBy) || pack.common.footer.hostedBy}
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <a
-                href="mailto:info@inew.org"
+                href={`mailto:${siteConfig?.contactEmail || "info@inew.org"}`}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-[#FAF8F4] hover:bg-white/10 transition-colors"
               >
                 <Mail className="h-3.5 w-3.5 text-[#FFD357]" aria-hidden="true" />
-                <bdi dir="ltr">info@inew.org</bdi>
+                <bdi dir="ltr">{siteConfig?.contactEmail || "info@inew.org"}</bdi>
               </a>
               <a
-                href="https://podcast.inew.org"
+                href={siteConfig?.podcastUrl || "https://podcast.inew.org"}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-[#FAF8F4] hover:bg-white/10 transition-colors"
@@ -96,6 +100,9 @@ export function PublicFooter() {
               <li>{linkBtn(pack.publications.heading, "/publications")}</li>
               <li>{linkBtn(pack.nav.resources, "/resources")}</li>
               <li>{linkBtn(pack.nav.takeAction, "/take-action")}</li>
+              {customPages.map((cp) => (
+                <li key={cp.id}>{linkBtn(cp.title, `/p/${cp.slug}`)}</li>
+              ))}
             </ul>
           </div>
 
@@ -144,7 +151,9 @@ export function PublicFooter() {
 
         {/* Bottom Legal Bar (Jobs footer-only per Annex B) */}
         <div className="mt-10 flex flex-col gap-4 border-t border-white/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-[#D1D5DB]">{pack.common.footer.copyright}</p>
+          <p className="text-xs text-[#D1D5DB]">
+            {resolveText(siteConfig?.footerCopyright) || pack.common.footer.copyright}
+          </p>
           <nav aria-label={pack.common.footer.legalCol} className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <a
               href="/jobs"

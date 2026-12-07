@@ -27,6 +27,7 @@ export type RoutePattern =
   | "/accessibility"
   | "/jobs"
   | "/contact"
+  | "/p/:slug"
   | "/portal"
   | "/portal/login"
   | "/portal/:section";
@@ -96,6 +97,12 @@ export function matchRoute(pathname: string): RouteMatch {
   if (path === "/accessibility") return { pattern: "/accessibility", params: {} };
   if (path === "/jobs") return { pattern: "/jobs", params: {} };
   if (path === "/contact") return { pattern: "/contact", params: {} };
+  if (path.startsWith("/p/")) {
+    return {
+      pattern: "/p/:slug",
+      params: { slug: decodeURIComponent(path.slice("/p/".length)) },
+    };
+  }
   if (path === "/portal") return { pattern: "/portal", params: {} };
   if (path === "/portal/login") return { pattern: "/portal/login", params: {} };
   if (path.startsWith("/portal/")) {

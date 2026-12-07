@@ -8,6 +8,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks: {
+          "react-vendor": ["react", "react-dom"],
           "motion-vendor": ["framer-motion"],
           "geo-vendor": ["d3-geo", "topojson-client"],
           "icons-vendor": ["lucide-react"],

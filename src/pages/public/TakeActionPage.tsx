@@ -13,12 +13,12 @@ import {
   Newspaper,
   Users,
 } from "lucide-react";
-import { CONFERENCES } from "../../data/declaration";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
 import { useToast } from "../../context/ToastContext";
 import { formatDisplayDate } from "../../utils/date";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { Modal, Select } from "../../components/ui";
 
 export function TakeActionPage() {
@@ -26,6 +26,7 @@ export function TakeActionPage() {
   const { locale, pack } = useI18n();
   const { params, query, navigate } = useRouter();
   const { pushToast } = useToast();
+  const pageOverride = usePageOverride("/take-action");
 
   const [selectedCountryName, setSelectedCountryName] = useState(
     () => query.get("country") || "Ireland"
@@ -125,15 +126,20 @@ export function TakeActionPage() {
       {/* Overview + 3 Cards */}
       <section className="py-12 sm:py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+          {pageOverride?.noticeBanner && (
+            <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+              {pageOverride.noticeBanner}
+            </div>
+          )}
           <div className="max-w-3xl">
             <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-              {pack.takeAction.kicker}
+              {pageOverride?.kicker || pack.takeAction.kicker}
             </p>
             <h1 className="mt-2 font-editorial text-4xl sm:text-5xl font-bold text-[#1C2124]">
-              {pack.takeAction.heading}
+              {pageOverride?.heading || pack.takeAction.heading}
             </h1>
             <p className="mt-2 text-base text-[#4B5358] leading-relaxed">
-              {pack.takeAction.desc}
+              {pageOverride?.intro || pack.takeAction.desc}
             </p>
           </div>
 
@@ -534,7 +540,7 @@ export function TakeActionPage() {
               {pack.takeAction.eventsSection.desc}
             </p>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {CONFERENCES.slice(0, 2).map((c) => (
+              {cmsState.conferences.slice(0, 2).map((c) => (
                 <div
                   key={c.id}
                   className="rounded-2xl border border-[#1C2124]/12 bg-[#FAF8F4] p-5"

@@ -10,6 +10,7 @@ import {
   Layers,
   Navigation,
   ShieldCheck,
+  SlidersHorizontal,
   UserCog,
   Users,
 } from "lucide-react";
@@ -62,6 +63,13 @@ export default function PortalOverviewPage() {
   };
 
   const quickActions = [
+    {
+      title: "Full Site Control Studio",
+      desc: "Master controls for brand identity, theme palette, feature switches, all public pages, Declaration areas, socials & custom /p/:slug pages.",
+      path: "/portal/site-control",
+      icon: SlidersHorizontal,
+      allowed: can("manage_sections"),
+    },
     {
       title: pack.portal.navStudio,
       desc: "Draft, review, schedule, or publish news, social updates, reports & survivor stories.",

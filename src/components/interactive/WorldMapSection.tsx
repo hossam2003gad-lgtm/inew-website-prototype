@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  geoBounds,
   geoCentroid,
   geoGraticule10,
   geoNaturalEarth1,
@@ -155,16 +156,22 @@ export function WorldMapSection({
   );
   const [tableFilter, setTableFilter] = useState("");
   const [rotation, setRotation] = useState<[number, number, number]>(DEFAULT_ROTATION);
+  const BASE_GLOBE_SCALE = 226;
+  const [globeZoom, setGlobeZoom] = useState<number>(BASE_GLOBE_SCALE);
   const [autoSpin, setAutoSpin] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
-    return !window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    return !reduced && (cmsState.siteConfig?.globeAutoSpinDefault ?? true);
   });
+  const [isHoveringGlobe, setIsHoveringGlobe] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [hoveredInfo, setHoveredInfo] = useState<{ name: string; status: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [scrolledPastGlobe, setScrolledPastGlobe] = useState(false);
   const [spotlightOpen, setSpotlightOpen] = useState(false);
   const [spotlightIdx, setSpotlightIdx] = useState(0);
+  const spinRampRef = useRef(1);
+  const zoomRafRef = useRef<number | null>(null);
 
   // Zero-code Quick Edit Country Modal & Spreadsheet Importer Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -234,16 +241,41 @@ export function WorldMapSection({
 
   const currentStep = TIMELINE_STEPS[stepIdx] ?? TIMELINE_STEPS[TIMELINE_STEPS.length - 1];
 
-  // Auto-spin 3D globe gently while respecting reduced motion
+  // Auto-spin 3D globe gently while respecting reduced motion, country spotlight focus & hover
   useEffect(() => {
-    if (viewMode !== "globe" || !autoSpin || prefersReduced) return;
+    if (
+      viewMode !== "globe" ||
+      !autoSpin ||
+      prefersReduced ||
+      spotlightOpen ||
+      isHoveringGlobe ||
+      editModalOpen ||
+      importModalOpen
+    ) {
+      return;
+    }
+    const baseSpeed = cmsState.siteConfig?.globeSpinSpeed || 0.28;
     const id = window.setInterval(() => {
       if (!dragRef.current?.active) {
-        setRotation(([lon, lat, roll]) => [(lon + 0.3) % 360, lat, roll]);
+        spinRampRef.current = Math.min(1, spinRampRef.current + 0.08);
+        setRotation(([lon, lat, roll]) => [
+          (lon + baseSpeed * spinRampRef.current) % 360,
+          lat + (DEFAULT_ROTATION[1] - lat) * 0.015,
+          roll,
+        ]);
       }
-    }, 45);
+    }, 35);
     return () => window.clearInterval(id);
-  }, [viewMode, autoSpin, prefersReduced]);
+  }, [
+    viewMode,
+    autoSpin,
+    prefersReduced,
+    spotlightOpen,
+    isHoveringGlobe,
+    editModalOpen,
+    importModalOpen,
+    cmsState.siteConfig?.globeSpinSpeed,
+  ]);
 
   // Timeline scrubber playback
   useEffect(() => {
@@ -263,8 +295,34 @@ export function WorldMapSection({
   useEffect(() => {
     return () => {
       if (animRafRef.current) cancelAnimationFrame(animRafRef.current);
+      if (zoomRafRef.current) cancelAnimationFrame(zoomRafRef.current);
     };
   }, []);
+
+  const animateZoomTo = (targetZoom: number) => {
+    if (prefersReduced) {
+      setGlobeZoom(targetZoom);
+      return;
+    }
+    if (zoomRafRef.current) cancelAnimationFrame(zoomRafRef.current);
+    const startZoom = globeZoom;
+    const startTime = performance.now();
+    const duration = 460;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const ease = 1 - Math.pow(1 - t, 3);
+      setGlobeZoom(startZoom + (targetZoom - startZoom) * ease);
+      if (t < 1) zoomRafRef.current = requestAnimationFrame(step);
+    };
+    zoomRafRef.current = requestAnimationFrame(step);
+  };
+
+  const closeSpotlight = () => {
+    setSpotlightOpen(false);
+    setIsHoveringGlobe(false);
+    spinRampRef.current = 0;
+    animateZoomTo(BASE_GLOBE_SCALE);
+  };
 
   const animateRotationTo = (targetLon: number, targetLat: number) => {
     if (prefersReduced) {
@@ -301,8 +359,13 @@ export function WorldMapSection({
   const path2D = useMemo(() => geoPath(projection2D), [projection2D]);
 
   const projection3D = useMemo(
-    () => geoOrthographic().scale(226).translate([470, 245]).clipAngle(90).rotate(rotation),
-    [rotation]
+    () =>
+      geoOrthographic()
+        .scale(globeZoom)
+        .translate([470, 245])
+        .clipAngle(90)
+        .rotate(rotation),
+    [rotation, globeZoom]
   );
   const path3D = useMemo(() => geoPath(projection3D), [projection3D]);
 
@@ -356,14 +419,27 @@ export function WorldMapSection({
     setInternalCountry(rec.name);
     setSpotlightIdx(0);
     setSpotlightOpen(true);
+    setIsHoveringGlobe(false);
     trackEvent("globe_country_click", { label: rec.name });
     onSelectCountry?.(rec);
-    if (feat && viewMode === "globe") {
+
+    const targetFeat =
+      feat ??
+      geoFeatures.find(
+        (f) => String(f.id ?? "").padStart(3, "0") === rec.isoNumeric.padStart(3, "0")
+      );
+
+    if (targetFeat && viewMode === "globe") {
       try {
-        const [lon, lat] = geoCentroid(feat as unknown as GeoPermissibleObjects);
+        const [lon, lat] = geoCentroid(targetFeat as unknown as GeoPermissibleObjects);
+        const bounds = geoBounds(targetFeat as unknown as GeoPermissibleObjects);
+        const dLon = Math.abs(bounds[1][0] - bounds[0][0]);
+        const dLat = Math.abs(bounds[1][1] - bounds[0][1]);
+        const maxSpan = Math.max(dLon, dLat);
+        const targetZoom = maxSpan < 8 ? 440 : maxSpan < 22 ? 355 : 295;
         if (!Number.isNaN(lon) && !Number.isNaN(lat)) {
-          setAutoSpin(false);
           animateRotationTo(-lon, -lat);
+          animateZoomTo(targetZoom);
         }
       } catch {
         // Ignore invalid centroids
@@ -511,7 +587,7 @@ export function WorldMapSection({
   useEffect(() => {
     if (!spotlightOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSpotlightOpen(false);
+      if (e.key === "Escape") closeSpotlight();
       if (e.key === "ArrowRight") {
         setSpotlightIdx((i) => (i + 1) % Math.max(1, countryCards.length));
       }
@@ -534,6 +610,10 @@ export function WorldMapSection({
     setPlaying(false);
     setViewMode("globe");
     setRotation(DEFAULT_ROTATION);
+    setGlobeZoom(BASE_GLOBE_SCALE);
+    setSpotlightOpen(false);
+    setIsHoveringGlobe(false);
+    setAutoSpin(Boolean(cmsState.siteConfig?.globeAutoSpinDefault ?? true) && !prefersReduced);
     setTableFilter("");
     setInternalCountry("Ireland");
     pushToast({ variant: "info", title: pack.map.reset });
@@ -1082,7 +1162,7 @@ export function WorldMapSection({
                       <button
                         type="button"
                         onClick={() => {
-                          setAutoSpin(false);
+                          closeSpotlight();
                           animateRotationTo(DEFAULT_ROTATION[0], DEFAULT_ROTATION[1]);
                         }}
                         aria-label={pack.map.resetGlobe}
@@ -1093,22 +1173,89 @@ export function WorldMapSection({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setAutoSpin((s) => !s)}
+                        onClick={() => {
+                          if (spotlightOpen) {
+                            closeSpotlight();
+                            setAutoSpin(true);
+                          } else {
+                            setAutoSpin((s) => !s);
+                          }
+                        }}
                         className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[#1C2124] px-3 text-[11px] font-bold text-[#FFD357]"
                       >
                         <RotateCw
-                          className={`h-3 w-3 ${autoSpin ? "animate-spin" : ""}`}
+                          className={`h-3 w-3 ${autoSpin && !spotlightOpen ? "animate-spin" : ""}`}
                           aria-hidden="true"
                         />
                         <span>
-                          {autoSpin ? pack.map.autoSpinOn : pack.map.autoSpinOff}
+                          {spotlightOpen
+                            ? isRtl
+                              ? "متابعة الدوران"
+                              : "Resume Spin"
+                            : autoSpin
+                            ? pack.map.autoSpinOn
+                            : pack.map.autoSpinOff}
                         </span>
                       </button>
+                      <span
+                        className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold ${
+                          spotlightOpen
+                            ? "border-[#FFD357] bg-[#FFF6DC] text-[#1C2124]"
+                            : autoSpin && !isHoveringGlobe
+                            ? "border-[#15803D]/25 bg-[#F0FDF4] text-[#15803D]"
+                            : "border-[#1C2124]/15 bg-white text-[#4B5358]"
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            spotlightOpen
+                              ? "bg-[#D97706]"
+                              : autoSpin && !isHoveringGlobe
+                              ? "bg-[#15803D] animate-pulse"
+                              : "bg-[#6B7280]"
+                          }`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {spotlightOpen
+                            ? isRtl
+                              ? `مقرب على ${selectedRecord.name}`
+                              : `Focused: ${selectedRecord.name}`
+                            : isHoveringGlobe
+                            ? isRtl
+                              ? "متوقف للمعاينة"
+                              : "Hover Pause"
+                            : autoSpin
+                            ? isRtl
+                              ? "يدور تلقائياً"
+                              : "Spinning"
+                            : isRtl
+                            ? "متوقف"
+                            : "Paused"}
+                        </span>
+                      </span>
                     </div>
                   )}
                 </div>
 
                 <div className="relative">
+                {spotlightOpen && (
+                  <div className="mb-2 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={closeSpotlight}
+                      aria-label="Clear country selection"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#1C2124]/20 bg-[#1C2124] px-4 py-1.5 text-xs font-bold text-[#FFD357] shadow-soft hover:bg-[#2C3236] transition-all"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {isRtl
+                          ? `إلغاء تحديد ${selectedRecord.name} ومتابعة الدوران`
+                          : `Clear focus on ${selectedRecord.name} & resume globe`}
+                      </span>
+                    </button>
+                  </div>
+                )}
                 {viewMode === "globe" ? (
                   /* TRANSPARENT FLOATING 3D GLOBE STAGE (NO BACKGROUND BOX) + SCROLL-LINKED SCALE MORPH */
                   <motion.div
@@ -1156,6 +1303,9 @@ export function WorldMapSection({
                     onPointerUp={() => {
                       if (!dragRef.current) return;
                       dragRef.current.active = false;
+                      window.setTimeout(() => {
+                        if (dragRef.current) dragRef.current.captured = false;
+                      }, 0);
                       let vx = dragRef.current.vx * 0.45;
                       let vy = dragRef.current.vy * 0.35;
                       if (!prefersReduced && (Math.abs(vx) > 0.35 || Math.abs(vy) > 0.35)) {
@@ -1183,9 +1333,31 @@ export function WorldMapSection({
                       viewBox="0 0 940 490"
                       role="img"
                       aria-label={pack.map.heading}
+                      data-globe-lon={Math.round(rotation[0])}
+                      data-globe-zoom={Math.round(globeZoom)}
+                      data-spotlight-open={spotlightOpen ? "true" : "false"}
+                      onMouseLeave={() => {
+                        setHoveredInfo(null);
+                        setIsHoveringGlobe(false);
+                      }}
+                      onClick={(e) => {
+                        if (
+                          e.target === e.currentTarget &&
+                          spotlightOpen &&
+                          !dragRef.current?.captured
+                        ) {
+                          closeSpotlight();
+                        }
+                      }}
                       className="w-full h-auto block globe-halo"
                     >
                       <defs>
+                        <clipPath id="globeViewportClip">
+                          <circle cx="470" cy="245" r="228" />
+                        </clipPath>
+                        <filter id="selectedCountryGlow" x="-20%" y="-20%" width="140%" height="140%">
+                          <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#FFD357" floodOpacity="0.85" />
+                        </filter>
                         <radialGradient id="oceanSphereGrad" cx="35%" cy="28%" r="72%">
                           <stop offset="0%" stopColor="#1E5F8A" />
                           <stop offset="48%" stopColor="#0E3452" />
@@ -1210,22 +1382,32 @@ export function WorldMapSection({
                       </defs>
 
                       {/* Soft atmospheric rim around floating sphere */}
-                      <circle cx="470" cy="245" r="236" fill="url(#atmosphereRim)" />
+                      <circle cx="470" cy="245" r="236" fill="url(#atmosphereRim)" className="pointer-events-none" />
 
-                      <path
-                        d={path3D({ type: "Sphere" } as GeoPermissibleObjects) || ""}
+                      {/* Fixed circular ocean viewport + click outside country to clear spotlight */}
+                      <circle
+                        cx="470"
+                        cy="245"
+                        r="228"
                         fill="url(#oceanSphereGrad)"
                         stroke="#38BDF8"
                         strokeOpacity="0.45"
                         strokeWidth="1.5"
+                        onClick={() => {
+                          if (spotlightOpen && !dragRef.current?.captured) {
+                            closeSpotlight();
+                          }
+                        }}
                       />
 
+                      <g clipPath="url(#globeViewportClip)">
                       <path
                         d={path3D(graticule as unknown as GeoPermissibleObjects) || ""}
                         fill="none"
                         stroke="#BAE6FD"
-                        strokeOpacity="0.14"
+                        strokeOpacity={spotlightOpen ? "0.08" : "0.14"}
                         strokeWidth="0.6"
+                        className="pointer-events-none"
                       />
 
                       <g>
@@ -1236,6 +1418,8 @@ export function WorldMapSection({
                           if (!d) return null;
                           const { fill, stroke, strokeWidth, endorsed, hasHarm, hasMember } =
                             renderCountryStyles(rec);
+                          const isSelected = Boolean(rec && rec.isoNumeric === selectedRecord.isoNumeric);
+                          const isDimmed = spotlightOpen && !isSelected;
                           const labelName = rec?.name || feat.properties?.name || "State";
                           const statusDesc = rec
                             ? `${endorsed ? pack.hero.endorsedBadge : pack.hero.notEndorsedBadge}${
@@ -1250,21 +1434,34 @@ export function WorldMapSection({
                               key={`${iso}-${idx}`}
                               d={d}
                               fill={fill}
-                              stroke={stroke}
-                              strokeWidth={strokeWidth}
+                              fillOpacity={isDimmed ? 0.16 : 1}
+                              stroke={isSelected && spotlightOpen ? "#FFD357" : stroke}
+                              strokeOpacity={isDimmed ? 0.14 : 1}
+                              strokeWidth={isSelected && spotlightOpen ? 2.4 : strokeWidth}
+                              filter={isSelected && spotlightOpen ? "url(#selectedCountryGlow)" : undefined}
+                              data-dimmed={isDimmed ? "true" : "false"}
                               tabIndex={rec ? 0 : undefined}
                               role={rec ? "button" : undefined}
                               aria-label={rec ? `${labelName}: ${statusDesc}` : undefined}
                               className={
                                 rec
-                                  ? "cursor-pointer transition-opacity duration-150 hover:opacity-85 focus:outline-none focus:stroke-[#FFD357] focus:stroke-[2.5]"
-                                  : ""
+                                  ? "cursor-pointer transition-opacity duration-200 hover:opacity-85 focus:outline-none focus:stroke-[#FFD357] focus:stroke-[2.5]"
+                                  : "transition-opacity duration-200"
                               }
-                              onMouseEnter={() =>
-                                setHoveredInfo({ name: labelName, status: statusDesc })
-                              }
-                              onMouseLeave={() => setHoveredInfo(null)}
+                              onMouseEnter={() => {
+                                setHoveredInfo({ name: labelName, status: statusDesc });
+                                if (!spotlightOpen) setIsHoveringGlobe(true);
+                              }}
+                              onMouseLeave={() => {
+                                setHoveredInfo(null);
+                                setIsHoveringGlobe(false);
+                              }}
                               onClick={() => {
+                                if (dragRef.current?.captured) return;
+                                if (spotlightOpen && !isSelected) {
+                                  closeSpotlight();
+                                  return;
+                                }
                                 if (rec) selectRecord(rec, feat);
                               }}
                               onKeyDown={(e) => {
@@ -1319,6 +1516,7 @@ export function WorldMapSection({
                           />
                         </g>
                       )}
+                      </g>
                     </svg>
 
                     {/* Soft elliptical floor shadow so the Earth genuinely floats */}
@@ -1348,14 +1546,42 @@ export function WorldMapSection({
                           <rect x="4" width="4" height="8" fill="#DC2626" />
                         </pattern>
                       </defs>
-                      <rect x="0" y="0" width="940" height="480" rx="16" fill="#F2EFE8" />
-                      <g>
+                      <rect
+                        x="0"
+                        y="0"
+                        width="940"
+                        height="480"
+                        rx="16"
+                        fill="#F2EFE8"
+                        onClick={() => {
+                          if (spotlightOpen) closeSpotlight();
+                        }}
+                      />
+                      <g
+                        style={(() => {
+                          if (!spotlightOpen) return undefined;
+                          const sf = geoFeatures.find(
+                            (f) =>
+                              String(f.id ?? "").padStart(3, "0") ===
+                              selectedRecord.isoNumeric.padStart(3, "0")
+                          );
+                          if (!sf) return undefined;
+                          const c = path2D.centroid(sf as unknown as GeoPermissibleObjects);
+                          if (!c || Number.isNaN(c[0]) || Number.isNaN(c[1])) return undefined;
+                          return {
+                            transform: `translate(470px, 240px) scale(1.75) translate(${-c[0]}px, ${-c[1]}px)`,
+                            transition: "transform 480ms cubic-bezier(0.16, 1, 0.3, 1)",
+                          };
+                        })()}
+                      >
                         {geoFeatures.map((feat, idx) => {
                           const iso = String(feat.id ?? "").padStart(3, "0");
                           const rec = countryByIso.get(iso);
                           const d = path2D(feat as unknown as GeoPermissibleObjects) || "";
                           const { fill, stroke, strokeWidth, endorsed, hasHarm, hasMember } =
                             renderCountryStyles(rec);
+                          const isSelected = Boolean(rec && rec.isoNumeric === selectedRecord.isoNumeric);
+                          const isDimmed = spotlightOpen && !isSelected;
                           const labelName = rec?.name || feat.properties?.name || "State";
                           const statusDesc = rec
                             ? `${endorsed ? pack.hero.endorsedBadge : pack.hero.notEndorsedBadge}${
@@ -1370,21 +1596,28 @@ export function WorldMapSection({
                               key={`${iso}-${idx}`}
                               d={d}
                               fill={fill}
-                              stroke={stroke}
-                              strokeWidth={strokeWidth}
+                              fillOpacity={isDimmed ? 0.16 : 1}
+                              stroke={isSelected && spotlightOpen ? "#1C2124" : stroke}
+                              strokeOpacity={isDimmed ? 0.14 : 1}
+                              strokeWidth={isSelected && spotlightOpen ? 2.4 : strokeWidth}
+                              data-dimmed={isDimmed ? "true" : "false"}
                               tabIndex={rec ? 0 : undefined}
                               role={rec ? "button" : undefined}
                               aria-label={rec ? `${labelName}: ${statusDesc}` : undefined}
                               className={
                                 rec
-                                  ? "cursor-pointer hover:opacity-85 focus:outline-none focus:stroke-[#1C2124] focus:stroke-[2.5]"
-                                  : ""
+                                  ? "cursor-pointer transition-opacity duration-200 hover:opacity-85 focus:outline-none focus:stroke-[#1C2124] focus:stroke-[2.5]"
+                                  : "transition-opacity duration-200"
                               }
                               onMouseEnter={() =>
                                 setHoveredInfo({ name: labelName, status: statusDesc })
                               }
                               onMouseLeave={() => setHoveredInfo(null)}
                               onClick={() => {
+                                if (spotlightOpen && !isSelected) {
+                                  closeSpotlight();
+                                  return;
+                                }
                                 if (rec) selectRecord(rec);
                               }}
                               onKeyDown={(e) => {
@@ -1439,7 +1672,7 @@ export function WorldMapSection({
                             </span>
                             <button
                               type="button"
-                              onClick={() => setSpotlightOpen(false)}
+                              onClick={closeSpotlight}
                               aria-label="Close country spotlight"
                               className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#4B5358] hover:bg-[#FAF8F4]"
                             >
@@ -1759,7 +1992,7 @@ export function WorldMapSection({
                     </span>
                     <button
                       type="button"
-                      onClick={() => setSpotlightOpen(false)}
+                      onClick={closeSpotlight}
                       aria-label="Close country spotlight"
                       className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#FAF8F4] text-[#1C2124]"
                     >

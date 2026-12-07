@@ -61,10 +61,18 @@ const ResourcesPage = lazy(() =>
 const LegalPages = lazy(() =>
   import("./pages/public/LegalPages").then((m) => ({ default: m.LegalPages }))
 );
+const CustomPageView = lazy(() =>
+  import("./pages/public/CustomPageView").then((m) => ({
+    default: m.CustomPageView,
+  }))
+);
 
 // Lazy-loaded Portal Pages
 const PortalAuthPage = lazy(() => import("./pages/portal/PortalAuthPage"));
 const PortalOverviewPage = lazy(() => import("./pages/portal/PortalOverviewPage"));
+const FullSiteControlPage = lazy(
+  () => import("./pages/portal/FullSiteControlPage")
+);
 const MenuNavControllerPage = lazy(
   () => import("./pages/portal/MenuNavControllerPage")
 );
@@ -100,6 +108,7 @@ function PageLoader() {
 
 function resolvePortalSection(rawSection?: string): PortalSectionId {
   switch (rawSection) {
+    case "site-control":
     case "menus":
     case "sections":
     case "studio":
@@ -132,6 +141,8 @@ function AppRoutes() {
 
     const renderPortalPage = () => {
       switch (activeSection) {
+        case "site-control":
+          return <FullSiteControlPage />;
         case "menus":
           return <MenuNavControllerPage />;
         case "sections":
@@ -195,6 +206,8 @@ function AppRoutes() {
         return <LegalPages kind="jobs" />;
       case "/contact":
         return <LegalPages kind="contact" />;
+      case "/p/:slug":
+        return <CustomPageView />;
       case "/":
       default:
         return <HomePage />;

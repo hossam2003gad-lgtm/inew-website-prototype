@@ -279,6 +279,51 @@ export type SiteSectionKey =
   | "members_wall"
   | "newsletter";
 
+export interface SiteGlobalConfig {
+  siteTitle: LocalizedString;
+  tagline: LocalizedString;
+  contactEmail: string;
+  podcastUrl: string;
+  newsletterArchiveUrl: string;
+  headerCtaLabel: LocalizedString;
+  headerCtaTo: string;
+  footerHostedBy: LocalizedString;
+  footerCopyright: LocalizedString;
+  chatbotEnabled: boolean;
+  newsletterBarEnabled: boolean;
+  cookieBannerEnabled: boolean;
+  mobileBottomNavEnabled: boolean;
+  globeAutoSpinDefault: boolean;
+  globeSpinSpeed: number;
+  maintenanceEnabled: boolean;
+  maintenanceMessage: LocalizedString;
+  themeAccentGold: string;
+  themeBrandSky: string;
+  themeSurfacePaper: string;
+  themeInk: string;
+}
+
+export interface PageContentOverride {
+  route: string;
+  kicker?: string;
+  heading?: string;
+  intro?: string;
+  noticeBanner?: string;
+}
+
+export interface CustomPageItem {
+  id: string;
+  slug: string;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  body: string;
+  ctaLabel?: string;
+  ctaTo?: string;
+  status: WorkflowStatus;
+  updatedAt: string;
+}
+
 export interface SiteSectionConfig {
   id: string;
   key: SiteSectionKey;
@@ -325,6 +370,13 @@ export interface AuditEntry {
     | "sections"
     | "knowledge"
     | "ai"
+    | "site_config"
+    | "page_content"
+    | "custom_page"
+    | "declaration"
+    | "conference"
+    | "history"
+    | "social_account"
     | "system";
   entityId?: string;
   action:
@@ -387,6 +439,13 @@ export interface CmsState {
   siteSections: SiteSectionConfig[];
   announcementBanner: AnnouncementBannerConfig;
   heroConfig: HeroBannerConfig;
+  siteConfig: SiteGlobalConfig;
+  socialAccounts: SocialAccount[];
+  commitmentAreas: CommitmentArea[];
+  conferences: ConferenceItem[];
+  historyMilestones: HistoryMilestone[];
+  pageOverrides: Record<string, PageContentOverride>;
+  customPages: CustomPageItem[];
   knowledgeFiles: KnowledgeDoc[];
   aiSettings: AiProviderConfig;
   auditLog: AuditEntry[];

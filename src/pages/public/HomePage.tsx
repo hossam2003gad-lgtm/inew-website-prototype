@@ -14,7 +14,6 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { HISTORY_TIMELINE } from "../../data/countries";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
@@ -789,7 +788,7 @@ export function HomePage() {
 
               {/* Unified INEW + Declaration Timeline */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {HISTORY_TIMELINE.map((m) => (
+                {cmsState.historyMilestones.map((m) => (
                   <div
                     key={m.year}
                     className="rounded-2xl border border-[#1C2124]/12 bg-[#FAF8F4] p-4"

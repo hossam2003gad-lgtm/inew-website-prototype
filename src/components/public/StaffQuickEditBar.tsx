@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Edit3, Globe2, LayoutGrid, Navigation, Sparkles, X } from "lucide-react";
+import { Check, Edit3, Globe2, LayoutGrid, Navigation, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
@@ -10,7 +10,7 @@ export function StaffQuickEditBar() {
   const { isAuthenticated, user } = useAuth();
   const { cmsState, updateHeroConfig, updateAnnouncementBanner } = useCms();
   const { locale, isRtl, resolveText } = useI18n();
-  const { navigate } = useRouter();
+  const { navigate, pathname } = useRouter();
 
   const [quickOpen, setQuickOpen] = useState(false);
   const [headline, setHeadline] = useState("");
@@ -79,6 +79,24 @@ export function StaffQuickEditBar() {
             >
               <Globe2 className="h-3 w-3" aria-hidden="true" />
               <span>{isRtl ? "بيانات الكرة" : "Globe Data"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate("/portal/site-control")}
+              className="inline-flex items-center gap-1 rounded-full bg-[#0369A1] px-3 py-1 font-bold text-white hover:bg-[#075985]"
+            >
+              <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
+              <span>{isRtl ? "التحكم الشامل" : "Full Site Control"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                navigate(`/portal/site-control?tab=pages&route=${encodeURIComponent(pathname)}`)
+              }
+              className="inline-flex items-center gap-1 rounded-full border border-[#1C2124]/20 bg-white px-3 py-1 font-semibold hover:bg-[#FAF8F4]"
+            >
+              <Edit3 className="h-3 w-3" aria-hidden="true" />
+              <span>{isRtl ? "تعديل هذه الصفحة" : "Edit This Page"}</span>
             </button>
             <button
               type="button"

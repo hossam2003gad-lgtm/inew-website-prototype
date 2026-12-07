@@ -270,12 +270,12 @@ export function PublicHeader({
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-editorial text-xl sm:text-2xl font-bold tracking-tight text-[#1C2124]">
-                  {pack.meta.siteTitle}
+                  {resolveText(cmsState.siteConfig?.siteTitle) || pack.meta.siteTitle}
                 </span>
                 <span className="hidden xl:inline-block h-1.5 w-1.5 rounded-full bg-[#FFD357] ring-1 ring-[#1C2124]/40" aria-hidden="true" />
               </div>
               <p className="hidden sm:block truncate text-[11px] font-medium text-[#4B5358] max-w-[260px]">
-                {pack.meta.tagline}
+                {resolveText(cmsState.siteConfig?.tagline) || pack.meta.tagline}
               </p>
             </div>
           </a>
@@ -407,14 +407,14 @@ export function PublicHeader({
           {/* Right CTA + Mobile Menu Trigger */}
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href="/take-action/join"
+              href={cmsState.siteConfig?.headerCtaTo || "/take-action/join"}
               onClick={(e) => {
                 e.preventDefault();
-                navigate("/take-action/join");
+                navigate(cmsState.siteConfig?.headerCtaTo || "/take-action/join");
               }}
               className="hidden sm:inline-flex min-h-[42px] items-center justify-center rounded-xl border border-[#1C2124]/20 bg-[#FFD357] px-4 py-2 text-sm font-bold text-[#1C2124] hover:bg-[#F4C138] transition-colors"
             >
-              {pack.nav.joinInew}
+              {resolveText(cmsState.siteConfig?.headerCtaLabel) || pack.nav.joinInew}
             </a>
 
             <button

@@ -14,12 +14,14 @@ import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
 import { formatDateTime } from "../../utils/date";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { KpiCard } from "../../components/ui";
 
 export function MonitorPage() {
   const { cmsState, endorsedCountriesCount, totalStatesCount } = useCms();
   const { locale, pack } = useI18n();
   const { navigate } = useRouter();
+  const pageOverride = usePageOverride("/monitor");
 
   const monitor = cmsState.monitorFigures;
 
@@ -64,18 +66,23 @@ export function MonitorPage() {
   return (
     <div className="bg-[#FAF8F4] py-12 sm:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-12">
+        {pageOverride?.noticeBanner && (
+          <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+            {pageOverride.noticeBanner}
+          </div>
+        )}
         {/* Header */}
         <header className="rounded-3xl bg-[#1C2124] p-7 sm:p-10 text-white">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-3xl">
               <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#FFD357]">
-                {pack.monitor.kicker}
+                {pageOverride?.kicker || pack.monitor.kicker}
               </p>
               <h1 className="mt-2 font-editorial text-4xl sm:text-5xl font-bold text-white">
-                {pack.monitor.heading}
+                {pageOverride?.heading || pack.monitor.heading}
               </h1>
               <p className="mt-3 text-sm sm:text-base text-[#D1D5DB] leading-relaxed">
-                {pack.monitor.desc}
+                {pageOverride?.intro || pack.monitor.desc}
               </p>
               <p className="mt-3 text-xs text-[#FFD357] font-medium">
                 {pack.monitor.canonicalNote} · {pack.monitor.lastSyncedLabel}:{" "}

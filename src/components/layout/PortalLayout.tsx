@@ -23,6 +23,7 @@ import {
   Menu,
   Navigation,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   UserCog,
   Users,
@@ -41,6 +42,7 @@ const SIDEBAR_GROUPS_KEY = "inew_portal_sidebar_groups_v1";
 
 export type PortalSectionId =
   | "overview"
+  | "site-control"
   | "menus"
   | "sections"
   | "studio"
@@ -158,6 +160,16 @@ export function PortalLayout({
             labelKey: "navOverview",
             icon: LayoutDashboard,
             capabilities: ["view_portal"],
+          },
+          {
+            id: "site-control",
+            path: "/portal/site-control",
+            customLabel: {
+              en: "Full Site Control",
+              ar: "التحكم الشامل بالموقع",
+            },
+            icon: SlidersHorizontal,
+            capabilities: ["manage_sections"],
           },
         ],
       },
@@ -296,6 +308,7 @@ export function PortalLayout({
     }
     const fallbackMap: Record<PortalSectionId, string> = {
       overview: pack.portal.navOverview,
+      "site-control": isRtl ? "التحكم الشامل بالموقع" : "Full Site Control",
       menus: pack.portal.navMenus,
       sections: pack.portal.navSections,
       studio: pack.portal.navStudio,

@@ -19,11 +19,16 @@ const InewChatbotWidget = lazy(() =>
 );
 
 export function PersistentNewsletterBar() {
+  const { cmsState } = useCms();
   const { pack } = useI18n();
   const { pushToast } = useToast();
   const [email, setEmail] = useState("");
   const [consent, setConsent] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
+
+  const archiveUrl =
+    cmsState.siteConfig?.newsletterArchiveUrl ||
+    "https://us2.campaign-archive.com/home/?u=3204c6af94488f67288230fd2&id=5d2ad7ad41";
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,7 +58,7 @@ export function PersistentNewsletterBar() {
           <p className="mt-1 text-sm text-[#2C3236]">
             {pack.takeAction.newsletter.stripDesc}{" "}
             <a
-              href="https://us2.campaign-archive.com/home/?u=3204c6af94488f67288230fd2&id=5d2ad7ad41"
+              href={archiveUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-semibold text-[#0369A1] underline underline-offset-2"
@@ -113,9 +118,12 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const { cmsState } = useCms();
+  const { resolveText } = useI18n();
 
+  const siteConfig = cmsState.siteConfig;
   const newsletterVisible =
-    cmsState.siteSections.find((s) => s.key === "newsletter")?.visible ?? true;
+    (cmsState.siteSections.find((s) => s.key === "newsletter")?.visible ?? true) &&
+    (siteConfig?.newsletterBarEnabled ?? true);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -129,12 +137,27 @@ export function PublicLayout({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-[#FAF8F4] text-[#1C2124]">
+    <div
+      className="min-h-[100dvh] flex flex-col bg-[#FAF8F4] text-[#1C2124]"
+      style={
+        siteConfig
+          ? { backgroundColor: siteConfig.themeSurfacePaper, color: siteConfig.themeInk }
+          : undefined
+      }
+    >
       <ScrollProgressBeam />
       <PublicHeader
         onOpenSearch={() => setSearchOpen(true)}
         onOpenMobileMenu={() => setMobileOpen(true)}
       />
+      {siteConfig?.maintenanceEnabled && (
+        <div
+          role="status"
+          className="border-b border-[#D97706]/30 bg-[#FEF3C7] px-4 py-2 text-center text-xs font-bold text-[#92400E]"
+        >
+          {resolveText(siteConfig.maintenanceMessage)}
+        </div>
+      )}
       <StaffQuickEditBar />
 
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 outline-none">
@@ -144,12 +167,14 @@ export function PublicLayout({ children }: { children: ReactNode }) {
       {newsletterVisible && <PersistentNewsletterBar />}
 
       <PublicFooter />
-      <CookieBanner />
-      <MobileBottomNav />
+      {(siteConfig?.cookieBannerEnabled ?? true) && <CookieBanner />}
+      {(siteConfig?.mobileBottomNavEnabled ?? true) && <MobileBottomNav />}
 
-      <Suspense fallback={null}>
-        <InewChatbotWidget />
-      </Suspense>
+      {(siteConfig?.chatbotEnabled ?? true) && (
+        <Suspense fallback={null}>
+          <InewChatbotWidget />
+        </Suspense>
+      )}
 
       <MobileNavDrawer
         open={mobileOpen}

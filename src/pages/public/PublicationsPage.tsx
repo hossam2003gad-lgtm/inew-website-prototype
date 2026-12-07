@@ -3,12 +3,14 @@ import { ArrowLeft, ArrowUpRight, Download, ExternalLink, FileText, Search } fro
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
+import { usePageOverride } from "../../utils/pageOverrides";
 import { EmptyState, GlossaryRichText, Select } from "../../components/ui";
 
 export function PublicationsPage() {
   const { cmsState, publishedPublications } = useCms();
   const { locale, pack } = useI18n();
   const { route, params, navigate, query } = useRouter();
+  const pageOverride = usePageOverride("/publications");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [themeFilter, setThemeFilter] = useState<string>("all");
@@ -190,15 +192,20 @@ export function PublicationsPage() {
   return (
     <div className="bg-[#FAF8F4] py-12 sm:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+        {pageOverride?.noticeBanner && (
+          <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+            {pageOverride.noticeBanner}
+          </div>
+        )}
         <div className="max-w-3xl">
           <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-            {pack.publications.kicker}
+            {pageOverride?.kicker || pack.publications.kicker}
           </p>
           <h1 className="mt-2 font-editorial text-4xl sm:text-5xl font-bold text-[#1C2124]">
-            {pack.publications.heading}
+            {pageOverride?.heading || pack.publications.heading}
           </h1>
           <p className="mt-2 text-base text-[#4B5358] leading-relaxed">
-            {pack.publications.desc}
+            {pageOverride?.intro || pack.publications.desc}
           </p>
         </div>
 

@@ -2,11 +2,13 @@ import { ArrowUpRight, BookOpen, FileText, HelpCircle, Megaphone, Newspaper } fr
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
+import { usePageOverride } from "../../utils/pageOverrides";
 
 export function ResourcesPage() {
   const { publishedPublications, publishedLatest } = useCms();
   const { pack } = useI18n();
   const { navigate } = useRouter();
+  const pageOverride = usePageOverride("/resources");
 
   const statementsCount =
     publishedPublications.filter(
@@ -75,15 +77,20 @@ export function ResourcesPage() {
   return (
     <div className="bg-[#FAF8F4] py-12 sm:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-10">
+        {pageOverride?.noticeBanner && (
+          <div className="rounded-2xl border border-[#FFD357] bg-[#FFF6DC] px-4 py-3 text-sm font-semibold text-[#1C2124]">
+            {pageOverride.noticeBanner}
+          </div>
+        )}
         <header className="max-w-3xl">
           <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-            {pack.resources.kicker}
+            {pageOverride?.kicker || pack.resources.kicker}
           </p>
           <h1 className="mt-2 font-editorial text-4xl sm:text-5xl font-bold text-[#1C2124]">
-            {pack.resources.heading}
+            {pageOverride?.heading || pack.resources.heading}
           </h1>
           <p className="mt-2 text-base text-[#4B5358] leading-relaxed">
-            {pack.resources.desc}
+            {pageOverride?.intro || pack.resources.desc}
           </p>
         </header>
 
