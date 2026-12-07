@@ -14,6 +14,12 @@ export function IssuePage() {
 
   const [glossaryQuery, setGlossaryQuery] = useState("");
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [storyFilter, setStoryFilter] = useState<string>("All");
+
+  const filteredStories = useMemo(() => {
+    if (storyFilter === "All") return publishedCaseStudies;
+    return publishedCaseStudies.filter((s) => s.kind === storyFilter);
+  }, [publishedCaseStudies, storyFilter]);
 
   const filteredGlossary = useMemo(() => {
     const q = glossaryQuery.trim().toLowerCase();
@@ -101,17 +107,37 @@ export function IssuePage() {
       {publishedCaseStudies.length > 0 && (
         <section className="border-t border-[#1C2124]/10 bg-white py-12 sm:py-16">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mb-8">
-              <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
-                Case Studies &amp; Survivor Stories
-              </p>
-              <h2 className="mt-1 font-editorial text-3xl font-bold text-[#1C2124]">
-                Documented urban harm &amp; civilian resilience
-              </h2>
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
+              <div className="max-w-2xl">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] rtl:tracking-normal text-[#0369A1]">
+                  Case Studies, Survivor &amp; Staff Stories
+                </p>
+                <h2 className="mt-1 font-editorial text-3xl font-bold text-[#1C2124]">
+                  Documented urban harm &amp; human resilience
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {["All", "Survivor Story", "Case Study", "Field Dispatch", "Staff Story"].map(
+                  (kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => setStoryFilter(kind)}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-bold transition-colors ${
+                        storyFilter === kind
+                          ? "border-[#1C2124] bg-[#1C2124] text-[#FFD357]"
+                          : "border-[#1C2124]/15 bg-[#FAF8F4] text-[#1C2124] hover:bg-[#FFF6DC]"
+                      }`}
+                    >
+                      {kind}
+                    </button>
+                  )
+                )}
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {publishedCaseStudies.map((cs) => (
+              {filteredStories.map((cs) => (
                 <article
                   key={cs.id}
                   className="flex flex-col justify-between rounded-2xl border border-[#1C2124]/12 bg-[#FAF8F4] p-6"

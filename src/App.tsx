@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import type { PortalSectionId } from "./components/layout/PortalLayout";
+import { AnalyticsProvider } from "./context/AnalyticsContext";
 import { AuthProvider } from "./context/AuthContext";
 import { CmsProvider } from "./context/CmsContext";
 import { I18nProvider } from "./context/I18nContext";
@@ -76,6 +77,8 @@ const EndorsementsMonitorPage = lazy(
 );
 const MembersGlossaryPage = lazy(() => import("./pages/portal/MembersGlossaryPage"));
 const AuditPortabilityPage = lazy(() => import("./pages/portal/AuditPortabilityPage"));
+const StaffPermissionsPage = lazy(() => import("./pages/portal/StaffPermissionsPage"));
+const VisitorAnalyticsPage = lazy(() => import("./pages/portal/VisitorAnalyticsPage"));
 
 function PageLoader() {
   return (
@@ -102,6 +105,8 @@ function resolvePortalSection(rawSection?: string): PortalSectionId {
     case "studio":
     case "endorsements":
     case "members":
+    case "staff":
+    case "analytics":
     case "audit":
       return rawSection;
     default:
@@ -137,6 +142,10 @@ function AppRoutes() {
           return <EndorsementsMonitorPage />;
         case "members":
           return <MembersGlossaryPage />;
+        case "staff":
+          return <StaffPermissionsPage />;
+        case "analytics":
+          return <VisitorAnalyticsPage />;
         case "audit":
           return <AuditPortabilityPage />;
         case "overview":
@@ -205,13 +214,15 @@ export default function App() {
   return (
     <RouterProvider>
       <I18nProvider>
-        <AuthProvider>
-          <ToastProvider>
-            <CmsProvider>
-              <AppRoutes />
-            </CmsProvider>
-          </ToastProvider>
-        </AuthProvider>
+        <AnalyticsProvider>
+          <AuthProvider>
+            <ToastProvider>
+              <CmsProvider>
+                <AppRoutes />
+              </CmsProvider>
+            </ToastProvider>
+          </AuthProvider>
+        </AnalyticsProvider>
       </I18nProvider>
     </RouterProvider>
   );

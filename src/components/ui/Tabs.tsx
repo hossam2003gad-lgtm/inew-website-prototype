@@ -132,7 +132,7 @@ export function Tabs({
         })}
       </div>
 
-      {activeItem && (
+      {activeItem && activeItem.content != null && (
         <div
           id={`${baseId}-panel-${activeItem.id}`}
           role="tabpanel"

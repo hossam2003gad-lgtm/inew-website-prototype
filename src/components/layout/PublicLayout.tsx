@@ -7,6 +7,7 @@ import { ScrollProgressBeam } from "../motion/MotionPrimitives";
 import { StaffQuickEditBar } from "../public/StaffQuickEditBar";
 import { CookieBanner } from "./CookieBanner";
 import { GlobalSearchModal } from "./GlobalSearchModal";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { PublicFooter } from "./PublicFooter";
 import { PublicHeader } from "./PublicHeader";
@@ -144,6 +145,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
       <PublicFooter />
       <CookieBanner />
+      <MobileBottomNav />
 
       <Suspense fallback={null}>
         <InewChatbotWidget />

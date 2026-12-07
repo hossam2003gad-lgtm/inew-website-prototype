@@ -139,7 +139,7 @@ export interface PublicationItem {
 export interface CaseStudyItem {
   id: string;
   title: string;
-  kind: "Case Study" | "Survivor Story";
+  kind: "Case Study" | "Survivor Story" | "Field Dispatch" | "Staff Story";
   country: string;
   date: string;
   summary: string;

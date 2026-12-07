@@ -184,7 +184,7 @@ export default function PublishingStudioPage() {
   const [pubUrl, setPubUrl] = useState<string>("https://www.inew.org");
 
   // Case study form fields
-  const [csKind, setCsKind] = useState<"Case Study" | "Survivor Story">("Case Study");
+  const [csKind, setCsKind] = useState<CaseStudyItem["kind"]>("Case Study");
   const [csTitle, setCsTitle] = useState<string>("");
   const [csCountry, setCsCountry] = useState<string>("Global");
   const [csDate, setCsDate] = useState<string>(todayIsoDate());
@@ -1114,10 +1114,12 @@ export default function PublishingStudioPage() {
                   <Select
                     label="Format"
                     value={csKind}
-                    onChange={(v) => setCsKind(v as "Case Study" | "Survivor Story")}
+                    onChange={(v) => setCsKind(v as CaseStudyItem["kind"])}
                     options={[
                       { value: "Case Study", label: "Case Study" },
                       { value: "Survivor Story", label: "Survivor Story" },
+                      { value: "Field Dispatch", label: "Field Dispatch" },
+                      { value: "Staff Story", label: "Staff Story" },
                     ]}
                   />
                   <div>

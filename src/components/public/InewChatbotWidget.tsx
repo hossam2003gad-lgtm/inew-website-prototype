@@ -11,6 +11,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { useAnalytics } from "../../context/AnalyticsContext";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
 import { useRouter } from "../../context/RouterContext";
@@ -41,6 +42,7 @@ const STARTER_PROMPTS_AR = [
 
 export function InewChatbotWidget() {
   const { cmsState, addKnowledgeFile, deleteKnowledgeFile } = useCms();
+  const { trackEvent } = useAnalytics();
   const { locale, isRtl } = useI18n();
   const { navigate } = useRouter();
   const prefersReduced = useReducedMotion();
@@ -76,6 +78,7 @@ export function InewChatbotWidget() {
     setMessages(nextHistory);
     setInput("");
     setLoading(true);
+    trackEvent("chatbot_query", { label: trimmed.slice(0, 80) });
     window.setTimeout(() => listEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
 
     const res = await askInewAssistant(
@@ -130,7 +133,7 @@ export function InewChatbotWidget() {
     );
 
   return (
-    <div className="fixed bottom-5 end-5 z-50">
+    <div className="fixed bottom-20 md:bottom-5 end-4 md:end-5 z-50">
       <AnimatePresence>
         {open && (
           <motion.section

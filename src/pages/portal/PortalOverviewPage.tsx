@@ -1,6 +1,7 @@
 import {
   Activity,
   ArrowRight,
+  BarChart3,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -9,6 +10,7 @@ import {
   Layers,
   Navigation,
   ShieldCheck,
+  UserCog,
   Users,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -94,6 +96,20 @@ export default function PortalOverviewPage() {
       path: "/portal/members",
       icon: Users,
       allowed: can("manage_members") || can("manage_glossary") || can("manage_signatories"),
+    },
+    {
+      title: "Staff, Roles & Stories",
+      desc: "Create staff accounts, configure the 4-role RBAC permission matrix & publish staff/survivor stories.",
+      path: "/portal/staff",
+      icon: UserCog,
+      allowed: can("manage_staff") || can("publish_content") || can("submit_for_review"),
+    },
+    {
+      title: "Visitor Cookie Analytics",
+      desc: "Inspect first-party consent cookies, live routes, scroll depth, dwell time & Globe click telemetry.",
+      path: "/portal/analytics",
+      icon: BarChart3,
+      allowed: can("view_analytics"),
     },
     {
       title: pack.portal.navAudit,

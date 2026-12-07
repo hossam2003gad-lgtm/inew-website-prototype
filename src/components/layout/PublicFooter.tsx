@@ -31,7 +31,7 @@ export function PublicFooter() {
       id="footer"
       className="border-t-4 border-[#FFD357] bg-[#1C2124] text-[#FAF8F4] dark-chrome"
     >
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pt-12 pb-24 md:pb-12 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-12">
           {/* Brand & Article 36 Host */}
           <div className="lg:col-span-4 space-y-4">

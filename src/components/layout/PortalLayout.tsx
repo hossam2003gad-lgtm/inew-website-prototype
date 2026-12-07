@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   Activity,
+  BarChart3,
   Bell,
   Check,
   ChevronDown,
@@ -23,6 +24,7 @@ import {
   Navigation,
   ShieldCheck,
   Sparkles,
+  UserCog,
   Users,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
@@ -44,12 +46,14 @@ export type PortalSectionId =
   | "studio"
   | "endorsements"
   | "members"
+  | "staff"
+  | "analytics"
   | "audit";
 
 interface NavItemDef {
   id: PortalSectionId;
   path: string;
-  labelKey:
+  labelKey?:
     | "navOverview"
     | "navMenus"
     | "navSections"
@@ -57,6 +61,7 @@ interface NavItemDef {
     | "navEndorsements"
     | "navMembers"
     | "navAudit";
+  customLabel?: { en: string; ar: string };
   icon: typeof LayoutDashboard;
   capabilities: PortalCapability[];
   badge?: number;
@@ -77,7 +82,7 @@ export function PortalLayout({
 }) {
   const { user, isAuthenticated, demoPresets, switchRole, logout, can } = useAuth();
   const { pendingReviewCount, pendingReviewItems, cmsState } = useCms();
-  const { locale, setLocale, localesMeta, pack } = useI18n();
+  const { locale, setLocale, localesMeta, pack, isRtl } = useI18n();
   const { navigate } = useRouter();
   const { pushToast } = useToast();
 
@@ -209,6 +214,26 @@ export function PortalLayout({
         labelKey: "groupGovernance",
         items: [
           {
+            id: "staff",
+            path: "/portal/staff",
+            customLabel: {
+              en: "Staff, Roles & Stories",
+              ar: "الموظفون والصلاحيات والقصص",
+            },
+            icon: UserCog,
+            capabilities: ["manage_staff", "publish_content", "submit_for_review"],
+          },
+          {
+            id: "analytics",
+            path: "/portal/analytics",
+            customLabel: {
+              en: "Visitor Cookie Analytics",
+              ar: "تحليلات الزوار والكوكيز",
+            },
+            icon: BarChart3,
+            capabilities: ["view_analytics"],
+          },
+          {
             id: "audit",
             path: "/portal/audit",
             labelKey: "navAudit",
@@ -259,10 +284,15 @@ export function PortalLayout({
     return null;
   }
 
+  const resolveNavLabel = (item: NavItemDef) => {
+    if (item.customLabel) return isRtl ? item.customLabel.ar : item.customLabel.en;
+    return item.labelKey ? pack.portal[item.labelKey] : item.id;
+  };
+
   const activeItemLabel = (() => {
     for (const g of navGroups) {
       const found = g.items.find((i) => i.id === activeSection);
-      if (found) return pack.portal[found.labelKey];
+      if (found) return resolveNavLabel(found);
     }
     const fallbackMap: Record<PortalSectionId, string> = {
       overview: pack.portal.navOverview,
@@ -271,6 +301,8 @@ export function PortalLayout({
       studio: pack.portal.navStudio,
       endorsements: pack.portal.navEndorsements,
       members: pack.portal.navMembers,
+      staff: isRtl ? "الموظفون والصلاحيات والقصص" : "Staff, Roles & Stories",
+      analytics: isRtl ? "تحليلات الزوار والكوكيز" : "Visitor Cookie Analytics",
       audit: pack.portal.navAudit,
     };
     return fallbackMap[activeSection];
@@ -378,7 +410,7 @@ export function PortalLayout({
                               }`}
                               aria-hidden="true"
                             />
-                            <span className="truncate">{pack.portal[item.labelKey]}</span>
+                            <span className="truncate">{resolveNavLabel(item)}</span>
                           </span>
                           {item.badge !== undefined && (
                             <span className="rounded-full bg-[#FFD357] px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-[#1C2124]">

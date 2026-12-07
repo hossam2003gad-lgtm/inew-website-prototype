@@ -9,14 +9,17 @@ import {
 } from "react";
 import {
   DEMO_ACCOUNT_PRESETS,
+  INITIAL_STAFF_ACCOUNTS,
   ROLE_CAPABILITIES,
   type DemoAccountPreset,
   type PortalCapability,
   type PortalRole,
   type PortalUser,
+  type StaffAccount,
 } from "../types/auth";
 
 const AUTH_STORAGE_KEY = "inew_auth_user_v1";
+const STAFF_RBAC_STORAGE_KEY = "inew_staff_rbac_v1";
 
 interface LoginResult {
   ok: boolean;
@@ -32,13 +35,30 @@ interface RegisterMemberPayload {
   password: string;
 }
 
+interface StoredRbacState {
+  staffAccounts: StaffAccount[];
+  rolePermissions: Record<PortalRole, PortalCapability[]>;
+}
+
 interface AuthContextValue {
   user: PortalUser | null;
   isAuthenticated: boolean;
   demoPresets: DemoAccountPreset[];
+  staffAccounts: StaffAccount[];
+  rolePermissions: Record<PortalRole, PortalCapability[]>;
   loginWithCredentials: (email: string, password: string) => LoginResult;
   registerMemberRequest: (payload: RegisterMemberPayload) => LoginResult;
   switchRole: (role: PortalRole) => PortalUser;
+  impersonateStaff: (staffId: string) => PortalUser | null;
+  upsertStaffAccount: (staff: StaffAccount) => void;
+  deleteStaffAccount: (staffId: string) => void;
+  toggleStaffStatus: (staffId: string) => void;
+  updateRolePermission: (
+    role: PortalRole,
+    cap: PortalCapability,
+    enabled: boolean
+  ) => void;
+  resetRolePermissions: () => void;
   logout: () => void;
   can: (capability: PortalCapability) => boolean;
   hasRole: (...roles: PortalRole[]) => boolean;
@@ -68,7 +88,60 @@ function userFromPreset(preset: DemoAccountPreset): PortalUser {
   };
 }
 
+function userFromStaff(staff: StaffAccount): PortalUser {
+  return {
+    id: staff.id,
+    name: staff.name,
+    email: staff.email,
+    role: staff.role,
+    organization: staff.organization,
+    avatarInitials: staff.avatarInitials || makeInitials(staff.name),
+    title: staff.title,
+  };
+}
+
+function defaultRbacState(): StoredRbacState {
+  return {
+    staffAccounts: INITIAL_STAFF_ACCOUNTS,
+    rolePermissions: {
+      admin: [...ROLE_CAPABILITIES.admin],
+      editor: [...ROLE_CAPABILITIES.editor],
+      researcher: [...ROLE_CAPABILITIES.researcher],
+      member: [...ROLE_CAPABILITIES.member],
+    },
+  };
+}
+
+function loadRbacState(): StoredRbacState {
+  const defaults = defaultRbacState();
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(STAFF_RBAC_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<StoredRbacState>;
+    return {
+      staffAccounts:
+        Array.isArray(parsed.staffAccounts) && parsed.staffAccounts.length > 0
+          ? parsed.staffAccounts
+          : defaults.staffAccounts,
+      rolePermissions: parsed.rolePermissions
+        ? {
+            admin: parsed.rolePermissions.admin ?? defaults.rolePermissions.admin,
+            editor: parsed.rolePermissions.editor ?? defaults.rolePermissions.editor,
+            researcher:
+              parsed.rolePermissions.researcher ?? defaults.rolePermissions.researcher,
+            member: parsed.rolePermissions.member ?? defaults.rolePermissions.member,
+          }
+        : defaults.rolePermissions,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [rbacState, setRbacState] = useState<StoredRbacState>(loadRbacState);
+
   const [user, setUser] = useState<PortalUser | null>(() => {
     if (typeof window === "undefined") return null;
     try {
@@ -97,6 +170,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      window.localStorage.setItem(STAFF_RBAC_STORAGE_KEY, JSON.stringify(rbacState));
+    } catch {
+      // Ignore quota errors
+    }
+  }, [rbacState]);
+
   const loginWithCredentials = useCallback(
     (rawEmail: string, rawPassword: string): LoginResult => {
       const email = rawEmail.trim().toLowerCase();
@@ -109,21 +191,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: "Password must be at least 4 characters." };
       }
 
+      const staffMatch = rbacState.staffAccounts.find(
+        (s) => s.email.toLowerCase() === email
+      );
+      if (staffMatch && staffMatch.status === "suspended") {
+        return {
+          ok: false,
+          error: `Account ${staffMatch.email} is currently suspended by an administrator.`,
+        };
+      }
+
       const preset = DEMO_ACCOUNT_PRESETS.find((p) => p.email.toLowerCase() === email);
       if (preset) {
-        // Accept preset passwordHint or explicit demo passphrase
-        if (password !== preset.passwordHint && password !== "demo" && password !== "inew2026") {
+        if (
+          password !== preset.passwordHint &&
+          password !== "demo" &&
+          password !== "inew2026"
+        ) {
           return {
             ok: false,
             error: `Invalid password for ${preset.email}. Hint: ${preset.passwordHint}`,
           };
         }
-        const nextUser = userFromPreset(preset);
+        const nextUser = staffMatch ? userFromStaff(staffMatch) : userFromPreset(preset);
         setUser(nextUser);
         return { ok: true, user: nextUser };
       }
 
-      // Unrecognized emails are mapped safely to Member Org Contributor (least privilege), NEVER Admin
+      if (staffMatch) {
+        const nextUser = userFromStaff(staffMatch);
+        setUser(nextUser);
+        return { ok: true, user: nextUser };
+      }
+
       const inferredName = email.split("@")[0].replace(/[._-]+/g, " ");
       const capitalized = inferredName
         .split(" ")
@@ -142,29 +242,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(memberUser);
       return { ok: true, user: memberUser };
     },
-    []
+    [rbacState.staffAccounts]
   );
 
-  const registerMemberRequest = useCallback((payload: RegisterMemberPayload): LoginResult => {
-    const email = payload.email.trim().toLowerCase();
-    if (!payload.name.trim() || !email.includes("@") || !payload.organization.trim()) {
-      return { ok: false, error: "Please complete all required registration fields." };
-    }
-    if (payload.password.trim().length < 6) {
-      return { ok: false, error: "Password must be at least 6 characters." };
-    }
-    const newUser: PortalUser = {
-      id: `member-${Date.now()}`,
-      name: payload.name.trim(),
-      email,
-      role: "member",
-      organization: `${payload.organization.trim()} (${payload.country.trim() || "Global"})`,
-      avatarInitials: makeInitials(payload.name),
-      title: "Member Org Contributor",
-    };
-    setUser(newUser);
-    return { ok: true, user: newUser };
-  }, []);
+  const registerMemberRequest = useCallback(
+    (payload: RegisterMemberPayload): LoginResult => {
+      const email = payload.email.trim().toLowerCase();
+      if (!payload.name.trim() || !email.includes("@") || !payload.organization.trim()) {
+        return { ok: false, error: "Please complete all required registration fields." };
+      }
+      if (payload.password.trim().length < 6) {
+        return { ok: false, error: "Password must be at least 6 characters." };
+      }
+      const today = new Date().toISOString().slice(0, 10);
+      const newStaff: StaffAccount = {
+        id: `staff-${Date.now()}`,
+        name: payload.name.trim(),
+        email,
+        role: "member",
+        organization: `${payload.organization.trim()} (${payload.country.trim() || "Global"})`,
+        title: "Member Org Contributor",
+        status: "active",
+        avatarInitials: makeInitials(payload.name),
+        createdAt: today,
+        lastActiveAt: today,
+      };
+      setRbacState((prev) => ({
+        ...prev,
+        staffAccounts: [newStaff, ...prev.staffAccounts],
+      }));
+      const newUser = userFromStaff(newStaff);
+      setUser(newUser);
+      return { ok: true, user: newUser };
+    },
+    []
+  );
 
   const switchRole = useCallback((role: PortalRole): PortalUser => {
     const preset =
@@ -174,6 +286,84 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return nextUser;
   }, []);
 
+  const impersonateStaff = useCallback(
+    (staffId: string): PortalUser | null => {
+      const target = rbacState.staffAccounts.find((s) => s.id === staffId);
+      if (!target || target.status === "suspended") return null;
+      const nextUser = userFromStaff(target);
+      setUser(nextUser);
+      return nextUser;
+    },
+    [rbacState.staffAccounts]
+  );
+
+  const upsertStaffAccount = useCallback((staff: StaffAccount) => {
+    setRbacState((prev) => {
+      const exists = prev.staffAccounts.some((s) => s.id === staff.id);
+      const nextList = exists
+        ? prev.staffAccounts.map((s) => (s.id === staff.id ? staff : s))
+        : [staff, ...prev.staffAccounts];
+      return { ...prev, staffAccounts: nextList };
+    });
+    setUser((cur) => {
+      if (cur && cur.email.toLowerCase() === staff.email.toLowerCase()) {
+        if (staff.status === "suspended") return null;
+        return userFromStaff(staff);
+      }
+      return cur;
+    });
+  }, []);
+
+  const deleteStaffAccount = useCallback((staffId: string) => {
+    setRbacState((prev) => ({
+      ...prev,
+      staffAccounts: prev.staffAccounts.filter((s) => s.id !== staffId),
+    }));
+  }, []);
+
+  const toggleStaffStatus = useCallback((staffId: string) => {
+    setRbacState((prev) => ({
+      ...prev,
+      staffAccounts: prev.staffAccounts.map((s) =>
+        s.id === staffId
+          ? { ...s, status: s.status === "active" ? "suspended" : "active" }
+          : s
+      ),
+    }));
+  }, []);
+
+  const updateRolePermission = useCallback(
+    (role: PortalRole, cap: PortalCapability, enabled: boolean) => {
+      setRbacState((prev) => {
+        const current = new Set(prev.rolePermissions[role] ?? []);
+        if (enabled) {
+          current.add(cap);
+        } else {
+          // Keep Admin always able to manage staff & view portal so they never lock themselves out
+          if (role === "admin" && (cap === "view_portal" || cap === "manage_staff")) {
+            return prev;
+          }
+          current.delete(cap);
+        }
+        return {
+          ...prev,
+          rolePermissions: {
+            ...prev.rolePermissions,
+            [role]: Array.from(current),
+          },
+        };
+      });
+    },
+    []
+  );
+
+  const resetRolePermissions = useCallback(() => {
+    setRbacState((prev) => ({
+      ...prev,
+      rolePermissions: defaultRbacState().rolePermissions,
+    }));
+  }, []);
+
   const logout = useCallback(() => {
     setUser(null);
   }, []);
@@ -181,10 +371,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = useCallback(
     (capability: PortalCapability): boolean => {
       if (!user) return false;
-      const caps = ROLE_CAPABILITIES[user.role] ?? [];
-      return caps.includes(capability);
+      const matchedStaff = rbacState.staffAccounts.find(
+        (s) => s.id === user.id || s.email.toLowerCase() === user.email.toLowerCase()
+      );
+      if (matchedStaff && matchedStaff.status === "suspended") {
+        return false;
+      }
+      const roleCaps = new Set(rbacState.rolePermissions[user.role] ?? []);
+      if (matchedStaff?.customCapabilities) {
+        for (const c of matchedStaff.customCapabilities) roleCaps.add(c);
+      }
+      if (matchedStaff?.revokedCapabilities) {
+        for (const c of matchedStaff.revokedCapabilities) roleCaps.delete(c);
+      }
+      return roleCaps.has(capability);
     },
-    [user]
+    [user, rbacState]
   );
 
   const hasRole = useCallback(
@@ -200,18 +402,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isAuthenticated: Boolean(user),
       demoPresets: DEMO_ACCOUNT_PRESETS,
+      staffAccounts: rbacState.staffAccounts,
+      rolePermissions: rbacState.rolePermissions,
       loginWithCredentials,
       registerMemberRequest,
       switchRole,
+      impersonateStaff,
+      upsertStaffAccount,
+      deleteStaffAccount,
+      toggleStaffStatus,
+      updateRolePermission,
+      resetRolePermissions,
       logout,
       can,
       hasRole,
     }),
     [
       user,
+      rbacState,
       loginWithCredentials,
       registerMemberRequest,
       switchRole,
+      impersonateStaff,
+      upsertStaffAccount,
+      deleteStaffAccount,
+      toggleStaffStatus,
+      updateRolePermission,
+      resetRolePermissions,
       logout,
       can,
       hasRole,

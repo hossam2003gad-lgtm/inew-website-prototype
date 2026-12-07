@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   geoCentroid,
   geoGraticule10,
@@ -25,6 +26,8 @@ import {
   ArrowUp,
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Edit3,
   FileCode2,
@@ -39,8 +42,10 @@ import {
   Sparkles,
   Table as TableIcon,
   Upload,
+  X,
 } from "lucide-react";
 import { TIMELINE_STEPS } from "../../data/countries";
+import { useAnalytics } from "../../context/AnalyticsContext";
 import { useAuth } from "../../context/AuthContext";
 import { useCms } from "../../context/CmsContext";
 import { useI18n } from "../../context/I18nContext";
@@ -95,7 +100,17 @@ export function WorldMapSection({
   selectedCountryName: controlledCountryName,
   onSelectCountry,
 }: WorldMapSectionProps) {
-  const { cmsState, updateCountry, bulkImportCountries } = useCms();
+  const {
+    cmsState,
+    publishedCaseStudies,
+    publishedLatest,
+    publishedMembers,
+    publishedPublications,
+    publishedSocialPosts,
+    updateCountry,
+    bulkImportCountries,
+  } = useCms();
+  const { trackEvent } = useAnalytics();
   const { user, switchRole } = useAuth();
   const { pack, isRtl } = useI18n();
   const { query, navigate } = useRouter();
@@ -148,6 +163,8 @@ export function WorldMapSection({
   const [hoveredInfo, setHoveredInfo] = useState<{ name: string; status: string } | null>(null);
   const [copied, setCopied] = useState(false);
   const [scrolledPastGlobe, setScrolledPastGlobe] = useState(false);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
 
   // Zero-code Quick Edit Country Modal & Spreadsheet Importer Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -164,6 +181,7 @@ export function WorldMapSection({
 
   const dragRef = useRef<{
     active: boolean;
+    captured: boolean;
     startX: number;
     startY: number;
     lastX: number;
@@ -336,6 +354,9 @@ export function WorldMapSection({
 
   const selectRecord = (rec: CountryRecord, feat?: AtlasFeature) => {
     setInternalCountry(rec.name);
+    setSpotlightIdx(0);
+    setSpotlightOpen(true);
+    trackEvent("globe_country_click", { label: rec.name });
     onSelectCountry?.(rec);
     if (feat && viewMode === "globe") {
       try {
@@ -349,6 +370,160 @@ export function WorldMapSection({
       }
     }
   };
+
+  // Build prioritized Spotlight Card Deck around the selected country pin
+  const countryCards = useMemo(() => {
+    const rec = selectedRecord;
+    const cName = rec.name.toLowerCase();
+    const aliases = [cName, ...(rec.atlasNames ?? []).map((a) => a.toLowerCase())];
+    const matchesCountry = (text: string) => {
+      const hay = text.toLowerCase();
+      return aliases.some((a) => a.length >= 3 && hay.includes(a));
+    };
+
+    const cards: Array<{
+      id: string;
+      badge: string;
+      tone: "sky" | "red" | "amber" | "ink";
+      title: string;
+      subtitle: string;
+      body: string;
+      ctaLabel?: string;
+      ctaUrl?: string;
+      internalTo?: string;
+    }> = [];
+
+    const endorsedNow = isEndorsedAtStep(rec);
+    cards.push({
+      id: `overview-${rec.isoNumeric}`,
+      badge: endorsedNow
+        ? `${pack.hero.endorsedBadge} (${rec.endorsedDate || "2022-11"})`
+        : pack.hero.notEndorsedBadge,
+      tone: rec.harmRecorded ? "red" : endorsedNow ? "sky" : "ink",
+      title: rec.name,
+      subtitle: `${pack.map.inspectorPopulation}: ${rec.populationM.toFixed(1)}M${
+        rec.region ? ` · ${rec.region}` : ""
+      }`,
+      body: rec.harmRecorded
+        ? `${rec.harmSummary} — ${rec.implementationNote}`
+        : rec.implementationNote,
+      ctaLabel: pack.hero.takeActionCountry,
+      internalTo: `/take-action/parliamentarian?country=${encodeURIComponent(rec.name)}`,
+    });
+
+    // Stories & Case Studies linked to this country
+    for (const cs of publishedCaseStudies) {
+      if (matchesCountry(`${cs.country} ${cs.title} ${cs.summary}`)) {
+        cards.push({
+          id: `story-${cs.id}`,
+          badge: `${cs.kind} · ${cs.date}`,
+          tone: "amber",
+          title: cs.title,
+          subtitle: cs.sourceOrg,
+          body: cs.summary,
+          ctaLabel: pack.common.learnMore,
+          internalTo: "/issue",
+        });
+      }
+    }
+
+    // News, Statements & Social Posts mentioning this country
+    for (const item of publishedLatest) {
+      if (matchesCountry(`${item.title} ${item.summary}`)) {
+        cards.push({
+          id: `lat-${item.id}`,
+          badge: `${item.kind} · ${item.date}`,
+          tone: "ink",
+          title: item.title,
+          subtitle: item.source,
+          body: item.summary,
+          ctaLabel: pack.latest.readSource,
+          ctaUrl: item.url.startsWith("/") ? undefined : item.url,
+          internalTo: item.url.startsWith("/") ? item.url : undefined,
+        });
+      }
+    }
+
+    for (const sp of publishedSocialPosts) {
+      if (matchesCountry(sp.text)) {
+        cards.push({
+          id: `soc-${sp.id}`,
+          badge: `${sp.platform} · ${sp.date}`,
+          tone: "sky",
+          title: sp.handle,
+          subtitle: sp.organization,
+          body: sp.text,
+          ctaLabel: pack.latest.readSource,
+          ctaUrl: sp.sourceUrl,
+        });
+      }
+    }
+
+    // Publications mentioning this country
+    for (const pub of publishedPublications) {
+      if (matchesCountry(`${pub.country} ${pub.title} ${pub.summary}`)) {
+        cards.push({
+          id: `pub-${pub.id}`,
+          badge: `${pub.type} · ${pub.year}`,
+          tone: "ink",
+          title: pub.title,
+          subtitle: pub.source,
+          body: pub.summary,
+          ctaLabel: pack.publications.readFindings,
+          internalTo: `/publications/${pub.id}`,
+        });
+      }
+    }
+
+    // Active INEW Member Organisations in this country
+    const countryMembers = publishedMembers.filter((m) => matchesCountry(m.country));
+    if (countryMembers.length > 0 || rec.membersActive.length > 0) {
+      const names =
+        countryMembers.length > 0
+          ? countryMembers.map((m) => m.name)
+          : rec.membersActive;
+      cards.push({
+        id: `mem-${rec.isoNumeric}`,
+        badge: `${names.length} INEW ${isRtl ? "عضو" : "Members"}`,
+        tone: "amber",
+        title: isRtl ? `أعضاء INEW في ${rec.name}` : `Active INEW Members in ${rec.name}`,
+        subtitle: "Civil Society Coalition",
+        body: names.join(" · "),
+        ctaLabel: pack.about.seeAllMembers,
+        internalTo: "/about#members",
+      });
+    }
+
+    return cards;
+  }, [
+    selectedRecord,
+    currentStep.isoCutoff,
+    publishedCaseStudies,
+    publishedLatest,
+    publishedSocialPosts,
+    publishedPublications,
+    publishedMembers,
+    pack,
+    isRtl,
+  ]);
+
+  // Keyboard support for floating spotlight card deck
+  useEffect(() => {
+    if (!spotlightOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSpotlightOpen(false);
+      if (e.key === "ArrowRight") {
+        setSpotlightIdx((i) => (i + 1) % Math.max(1, countryCards.length));
+      }
+      if (e.key === "ArrowLeft") {
+        setSpotlightIdx(
+          (i) => (i - 1 + Math.max(1, countryCards.length)) % Math.max(1, countryCards.length)
+        );
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [spotlightOpen, countryCards.length]);
 
   const toggleLayer = (k: LayerKey) =>
     setLayers((prev) => ({ ...prev, [k]: !prev[k] }));
@@ -409,6 +584,7 @@ export function WorldMapSection({
       targetSvg,
       `inew-world-map-${viewMode}-${currentStep.isoCutoff}.svg`
     );
+    trackEvent("globe_export", { label: "svg" });
     pushToast({ variant: "success", title: `${pack.map.downloadSvg} ready` });
   };
 
@@ -659,7 +835,10 @@ export function WorldMapSection({
 
             <button
               type="button"
-              onClick={() => downloadCountriesCsv(countries)}
+              onClick={() => {
+                downloadCountriesCsv(countries);
+                trackEvent("globe_export", { label: "csv" });
+              }}
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[#1C2124] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#2C3236] transition-colors"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
@@ -929,6 +1108,7 @@ export function WorldMapSection({
                   )}
                 </div>
 
+                <div className="relative">
                 {viewMode === "globe" ? (
                   /* TRANSPARENT FLOATING 3D GLOBE STAGE (NO BACKGROUND BOX) + SCROLL-LINKED SCALE MORPH */
                   <motion.div
@@ -939,10 +1119,10 @@ export function WorldMapSection({
                     }
                     className="relative flex flex-col items-center justify-center py-2 cursor-grab active:cursor-grabbing touch-none select-none origin-center"
                     onPointerDown={(e) => {
-                      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
                       if (animRafRef.current) cancelAnimationFrame(animRafRef.current);
                       dragRef.current = {
                         active: true,
+                        captured: false,
                         startX: e.clientX,
                         startY: e.clientY,
                         lastX: e.clientX,
@@ -956,6 +1136,15 @@ export function WorldMapSection({
                       if (!dragRef.current?.active) return;
                       const dx = e.clientX - dragRef.current.startX;
                       const dy = e.clientY - dragRef.current.startY;
+                      if (!dragRef.current.captured) {
+                        if (Math.hypot(dx, dy) <= 4) return;
+                        dragRef.current.captured = true;
+                        try {
+                          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                        } catch {
+                          // ignore synthetic pointer events
+                        }
+                      }
                       dragRef.current.vx = e.clientX - dragRef.current.lastX;
                       dragRef.current.vy = e.clientY - dragRef.current.lastY;
                       dragRef.current.lastX = e.clientX;
@@ -1214,6 +1403,123 @@ export function WorldMapSection({
                   </div>
                 )}
 
+                {/* DESKTOP PIN-ANCHORED FLOATING MULTI-CARD SPOTLIGHT DECK (3D GLOBE & 2D MAP) */}
+                <AnimatePresence>
+                  {spotlightOpen && countryCards.length > 0 && (() => {
+                    const safeIdx = Math.min(spotlightIdx, countryCards.length - 1);
+                    const card = countryCards[safeIdx];
+                    const pinOnRight = selectedCentroidPoint ? selectedCentroidPoint.x > 490 : false;
+                    return (
+                      <motion.aside
+                        key={`spotlight-${selectedRecord.isoNumeric}`}
+                        aria-label={`${selectedRecord.name} spotlight card`}
+                        initial={prefersReduced ? { opacity: 1 } : { opacity: 0, scale: 0.92, y: 10 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={prefersReduced ? { opacity: 0 } : { opacity: 0, scale: 0.92, y: 8 }}
+                        transition={{ type: "spring", stiffness: 280, damping: 24 }}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        className={`hidden lg:flex flex-col justify-between absolute top-6 z-30 w-[330px] rounded-[26px] border border-[#1C2124]/15 bg-white/95 backdrop-blur-md p-4 shadow-floating select-text cursor-default ${
+                          pinOnRight ? "start-4" : "end-4"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                card.tone === "red"
+                                  ? "bg-[#FEE2E2] text-[#B91C1C]"
+                                  : card.tone === "sky"
+                                  ? "bg-[#E0F2FE] text-[#075985]"
+                                  : card.tone === "amber"
+                                  ? "bg-[#FFF6DC] border border-[#FFD357] text-[#1C2124]"
+                                  : "bg-[#1C2124] text-[#FFD357]"
+                              }`}
+                            >
+                              {card.badge}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setSpotlightOpen(false)}
+                              aria-label="Close country spotlight"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#4B5358] hover:bg-[#FAF8F4]"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+
+                          <h4 className="mt-2 font-editorial text-lg font-bold text-[#1C2124] leading-snug">
+                            {card.title}
+                          </h4>
+                          <div className="mt-0.5 text-[11px] font-semibold text-[#0369A1]">
+                            {card.subtitle}
+                          </div>
+                          <p className="mt-2 line-clamp-4 text-xs text-[#2C3236] leading-relaxed">
+                            {card.body}
+                          </p>
+                        </div>
+
+                        <div className="mt-3 pt-2.5 border-t border-[#1C2124]/10 flex items-center justify-between gap-2">
+                          {countryCards.length > 1 ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSpotlightIdx(
+                                    (i) => (i - 1 + countryCards.length) % countryCards.length
+                                  )
+                                }
+                                aria-label="Previous spotlight card"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#1C2124]/15 bg-[#FAF8F4] text-[#1C2124] hover:bg-[#FFF6DC]"
+                              >
+                                <ChevronLeft className="h-4 w-4 rtl-flip" aria-hidden="true" />
+                              </button>
+                              <span className="text-[11px] font-bold text-[#4B5358] tabular-nums px-1">
+                                {safeIdx + 1} / {countryCards.length}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSpotlightIdx((i) => (i + 1) % countryCards.length)
+                                }
+                                aria-label="Next spotlight card"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#1C2124]/15 bg-[#FAF8F4] text-[#1C2124] hover:bg-[#FFF6DC]"
+                              >
+                                <ChevronRight className="h-4 w-4 rtl-flip" aria-hidden="true" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-[#4B5358]">
+                              1 / 1
+                            </span>
+                          )}
+
+                          {card.internalTo ? (
+                            <button
+                              type="button"
+                              onClick={() => navigate(card.internalTo!)}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#1C2124] px-3 py-1.5 text-[11px] font-bold text-[#FFD357] hover:bg-[#2C3236]"
+                            >
+                              <span>{card.ctaLabel}</span>
+                              <ArrowUpRight className="h-3 w-3 rtl-flip" aria-hidden="true" />
+                            </button>
+                          ) : card.ctaUrl ? (
+                            <a
+                              href={card.ctaUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 rounded-full bg-[#1C2124] px-3 py-1.5 text-[11px] font-bold text-[#FFD357] hover:bg-[#2C3236]"
+                            >
+                              <span>{card.ctaLabel}</span>
+                              <ArrowUpRight className="h-3 w-3 rtl-flip" aria-hidden="true" />
+                            </a>
+                          ) : null}
+                        </div>
+                      </motion.aside>
+                    );
+                  })()}
+                </AnimatePresence>
+                </div>
+
                 {/* LARGE BROADCAST-GRADE INTERACTIVE TIMELINE DECK */}
                 <div className="mt-5 rounded-[28px] border border-[#1C2124]/12 bg-[#FAF8F4] p-5 sm:p-6 shadow-xs">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -1312,20 +1618,22 @@ export function WorldMapSection({
             )}
           </div>
 
-          {/* Right/End KPI Donuts + State Inspector */}
+          {/* Right/End KPI Donuts + State Inspector (2-column on Tablet, stacked on Mobile & Desktop) */}
           <div className="lg:col-span-3 space-y-4">
-            <DonutKpiCard
-              label={pack.map.donutStatesLabel}
-              percent={statesPct}
-              sublabel={`${totalStatesEndorsed} / ${countries.length} · ${pack.map.donutStatesSub}`}
-              colorHex="#0369A1"
-            />
-            <DonutKpiCard
-              label={pack.map.donutPopLabel}
-              percent={popPct}
-              sublabel={pack.map.donutPopSub}
-              colorHex="#D97706"
-            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+              <DonutKpiCard
+                label={pack.map.donutStatesLabel}
+                percent={statesPct}
+                sublabel={`${totalStatesEndorsed} / ${countries.length} · ${pack.map.donutStatesSub}`}
+                colorHex="#0369A1"
+              />
+              <DonutKpiCard
+                label={pack.map.donutPopLabel}
+                percent={popPct}
+                sublabel={pack.map.donutPopSub}
+                colorHex="#D97706"
+              />
+            </div>
 
             {/* Selected State Profile Card */}
             <div className="rounded-[28px] border border-[#1C2124]/15 bg-[#1C2124] p-5 text-white shadow-soft">
@@ -1429,6 +1737,87 @@ export function WorldMapSection({
         </div>
       </div>
 
+      {/* MOBILE & TABLET TOUCH BOTTOM-SHEET FOR COUNTRY MULTI-CARD SPOTLIGHT */}
+      {typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            {spotlightOpen && countryCards.length > 0 && (() => {
+              const safeIdx = Math.min(spotlightIdx, countryCards.length - 1);
+              const card = countryCards[safeIdx];
+              return (
+                <motion.div
+                  key={`mob-spotlight-${selectedRecord.isoNumeric}`}
+                  initial={prefersReduced ? { opacity: 1 } : { y: "100%" }}
+                  animate={{ y: 0 }}
+                  exit={prefersReduced ? { opacity: 0 } : { y: "100%" }}
+                  transition={{ type: "spring", stiffness: 280, damping: 28 }}
+                  className="lg:hidden fixed inset-x-3 bottom-20 z-[60] rounded-[26px] border border-[#1C2124]/18 bg-white/95 backdrop-blur-md p-4 shadow-floating"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rounded-full bg-[#FFF6DC] border border-[#FFD357] px-2.5 py-0.5 text-[11px] font-bold text-[#1C2124]">
+                      {card.badge}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSpotlightOpen(false)}
+                      aria-label="Close country spotlight"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#FAF8F4] text-[#1C2124]"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <h4 className="mt-2 font-editorial text-lg font-bold text-[#1C2124]">
+                    {card.title}
+                  </h4>
+                  <p className="mt-1 line-clamp-3 text-xs text-[#2C3236] leading-relaxed">
+                    {card.body}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-[#1C2124]/10 pt-2.5">
+                    {countryCards.length > 1 ? (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSpotlightIdx(
+                              (i) => (i - 1 + countryCards.length) % countryCards.length
+                            )
+                          }
+                          aria-label="Previous card"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#1C2124]/15 bg-[#FAF8F4]"
+                        >
+                          <ChevronLeft className="h-4 w-4 rtl-flip" aria-hidden="true" />
+                        </button>
+                        <span className="text-xs font-bold tabular-nums">
+                          {safeIdx + 1} / {countryCards.length}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSpotlightIdx((i) => (i + 1) % countryCards.length)}
+                          aria-label="Next card"
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#1C2124]/15 bg-[#FAF8F4]"
+                        >
+                          <ChevronRight className="h-4 w-4 rtl-flip" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-[#4B5358]">1 / 1</span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={openQuickEditCountry}
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full bg-[#1C2124] px-3.5 py-1.5 text-xs font-bold text-[#FFD357]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{isRtl ? "تعديل" : "Edit"}</span>
+                    </button>
+                  </div>
+                </motion.div>
+              );
+            })()}
+          </AnimatePresence>,
+          document.body
+        )}
+
       {/* Floating Mini-Globe Dock when user scrolls away from the 3D Globe */}
       <AnimatePresence>
         {!standalone && scrolledPastGlobe && (
@@ -1439,7 +1828,7 @@ export function WorldMapSection({
             exit={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18, scale: 0.85 }}
             transition={{ type: "spring", stiffness: 260, damping: 24 }}
             onClick={() => sectionRef.current?.scrollIntoView({ behavior: "smooth" })}
-            className="fixed bottom-5 start-5 z-40 inline-flex items-center gap-2.5 rounded-full border border-[#1C2124]/20 bg-white/95 backdrop-blur-md px-3.5 py-2 text-xs font-bold text-[#1C2124] shadow-floating hover:bg-[#FFF6DC] transition-colors"
+            className="fixed bottom-20 md:bottom-5 start-4 md:start-5 z-40 inline-flex items-center gap-2.5 rounded-full border border-[#1C2124]/20 bg-white/95 backdrop-blur-md px-3.5 py-2 text-xs font-bold text-[#1C2124] shadow-floating hover:bg-[#FFF6DC] transition-colors"
           >
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0E3452] text-[#FFD357]">
               <Globe className={`h-4 w-4 ${prefersReduced ? "" : "animate-spin"}`} style={{ animationDuration: "14s" }} aria-hidden="true" />
